@@ -9,34 +9,61 @@ namespace ManagerWindows.Platform;
 [SupportedOSPlatform("windows")]
 public static class ProcessPriorityApi
 {
-    public static PriorityLevel? Get(int pid)
+    public static PriorityLevel? Get(int pid) => Query(pid).Level;
+
+    /// <summary>Mức ưu tiên hiện tại và tiến trình có đang bật EcoQoS không (Windows 11 22H2+; bản cũ luôn false).</summary>
+    public static (PriorityLevel? Level, bool EcoQoS) Query(int pid)
     {
         using var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
-        if (h.IsInvalid) return null;
-        return FromClass(GetPriorityClass(h));
+        if (h.IsInvalid) return (null, false);
+        return (FromClass(GetPriorityClass(h)), IsEcoQoS(h));
     }
 
-    /// <summary>Đặt mức ưu tiên CPU, EcoQoS và ưu tiên bộ nhớ. Trả false nếu không đủ quyền.</summary>
-    public static bool Set(int pid, PriorityLevel level, bool ecoQos)
+    /// <summary>
+    /// Đặt mức ưu tiên CPU. Trả false nếu không đủ quyền.
+    /// <paramref name="ecoQos"/> = true: bật EcoQoS và hạ ưu tiên bộ nhớ (khi hạ app nền).
+    /// <paramref name="clearEco"/> = true: gỡ EcoQoS/ưu tiên bộ nhớ mà app này đã đặt trước đó (khi trả lại mức cũ).
+    /// Còn lại không đụng EcoQoS: trình duyệt tự bật EcoQoS cho tab nền, tắt đi là tab nền chạy hết tốc lực.
+    /// </summary>
+    public static bool Set(int pid, PriorityLevel level, bool ecoQos, bool clearEco = false)
     {
         using var h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
         if (h.IsInvalid) return false;
         if (!SetPriorityClass(h, ToClass(level))) return false;
-        SetEcoQoS(h, ecoQos);
-        SetMemoryPriority(h, ecoQos ? MEMORY_PRIORITY_LOW : MEMORY_PRIORITY_NORMAL);
+        if (ecoQos)
+        {
+            SetEcoQoS(h, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_EXECUTION_SPEED);
+            SetMemoryPriority(h, MEMORY_PRIORITY_LOW);
+        }
+        else if (clearEco)
+        {
+            SetEcoQoS(h, 0, 0); // ControlMask = 0: trả về cho Windows/app tự quyết, không ép tắt
+            SetMemoryPriority(h, MEMORY_PRIORITY_NORMAL);
+        }
         return true;
     }
 
     /// <summary>EcoQoS (Windows 11): cho process chạy ở nhân tiết kiệm điện / xung thấp. Windows 10 bỏ qua.</summary>
-    private static void SetEcoQoS(Microsoft.Win32.SafeHandles.SafeProcessHandle h, bool on)
-    {
-        var state = new PROCESS_POWER_THROTTLING_STATE
+    private static void SetEcoQoS(Microsoft.Win32.SafeHandles.SafeProcessHandle h, uint control, uint state) =>
+        SetStruct(h, PROCESS_INFORMATION_CLASS.ProcessPowerThrottling, new PROCESS_POWER_THROTTLING_STATE
         {
             Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-            ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-            StateMask = on ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
-        };
-        SetStruct(h, PROCESS_INFORMATION_CLASS.ProcessPowerThrottling, state);
+            ControlMask = control,
+            StateMask = state,
+        });
+
+    private static bool IsEcoQoS(Microsoft.Win32.SafeHandles.SafeProcessHandle h)
+    {
+        var size = Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(new PROCESS_POWER_THROTTLING_STATE { Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION }, ptr, false);
+            if (!GetProcessInformation(h, PROCESS_INFORMATION_CLASS.ProcessPowerThrottling, ptr, (uint)size)) return false;
+            var st = Marshal.PtrToStructure<PROCESS_POWER_THROTTLING_STATE>(ptr);
+            return (st.ControlMask & st.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED) != 0;
+        }
+        finally { Marshal.FreeHGlobal(ptr); }
     }
 
     private static void SetMemoryPriority(Microsoft.Win32.SafeHandles.SafeProcessHandle h, uint priority) =>
@@ -107,7 +134,8 @@ public sealed class ProcessSampler
                 }
                 catch { continue; } // process hệ thống không đọc được
                 seen.Add(p.Id);
-                result.Add(new ProcessSnapshot(p.Id, p.ProcessName, ProcessPriorityApi.Get(p.Id), p.Id == foregroundPid, cpu, ws));
+                var (level, eco) = ProcessPriorityApi.Query(p.Id);
+                result.Add(new ProcessSnapshot(p.Id, p.ProcessName, level, p.Id == foregroundPid, cpu, ws, eco));
             }
         }
         foreach (var gone in _last.Keys.Where(k => !seen.Contains(k)).ToList()) _last.Remove(gone);
@@ -120,22 +148,24 @@ public sealed class ProcessSampler
 /// diện ưu tiên hoặc khi tắt tính năng/thoát app.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class PriorityApplier(Func<int, PriorityLevel, bool, bool>? elevatedFallback = null)
+public sealed class PriorityApplier(Func<int, PriorityLevel, bool, bool, bool>? elevatedFallback = null)
 {
-    private readonly Dictionary<int, (PriorityLevel Original, PriorityLevel Applied, string Name)> _managed = new();
+    private readonly Dictionary<int, (PriorityLevel Original, PriorityLevel Applied, string Name, bool Eco)> _managed = new();
 
-    public IReadOnlyDictionary<int, (PriorityLevel Original, PriorityLevel Applied, string Name)> Managed => _managed;
+    public IReadOnlyDictionary<int, (PriorityLevel Original, PriorityLevel Applied, string Name, bool Eco)> Managed => _managed;
 
     public void Apply(IReadOnlyCollection<PriorityDecision> decisions, IReadOnlyCollection<ProcessSnapshot> snapshot)
     {
         var current = snapshot.ToDictionary(p => p.Pid);
         var wanted = decisions.ToDictionary(d => d.Pid);
 
-        // Trả lại mức cũ cho process không còn trong diện ưu tiên.
+        // Trả lại mức cũ cho process không còn trong diện ưu tiên — chỉ khi mức hiện tại vẫn là mức app này đặt.
+        // Tiến trình đã tự đổi (vd. Chrome hạ tab vừa chuyển ra nền xuống Idle) thì để nguyên, không kéo lên lại.
         foreach (var (pid, info) in _managed.ToList())
         {
             if (wanted.ContainsKey(pid)) continue;
-            if (current.TryGetValue(pid, out var p) && p.Name == info.Name) SetLevel(pid, info.Original, false);
+            if (current.TryGetValue(pid, out var p) && p.Name == info.Name && p.Current == info.Applied)
+                SetLevel(pid, info.Original, false, info.Eco);
             _managed.Remove(pid);
         }
 
@@ -143,9 +173,11 @@ public sealed class PriorityApplier(Func<int, PriorityLevel, bool, bool>? elevat
         {
             if (!current.TryGetValue(d.Pid, out var p) || p.Current == null) continue;
             if (_managed.TryGetValue(d.Pid, out var m) && m.Applied == d.Target && p.Current == d.Target) continue;
-            var original = _managed.TryGetValue(d.Pid, out var existing) ? existing.Original : p.Current.Value;
-            if (SetLevel(d.Pid, d.Target, d.EcoQoS))
-                _managed[d.Pid] = (original, d.Target, d.Name);
+            var known = _managed.TryGetValue(d.Pid, out var existing);
+            var original = known ? existing.Original : p.Current.Value;
+            // Đổi từ hạ (EcoQoS) sang mức khác: gỡ EcoQoS mình đã bật.
+            if (SetLevel(d.Pid, d.Target, d.EcoQoS, clearEco: known && existing.Eco && !d.EcoQoS))
+                _managed[d.Pid] = (original, d.Target, d.Name, d.EcoQoS);
         }
     }
 
@@ -156,13 +188,14 @@ public sealed class PriorityApplier(Func<int, PriorityLevel, bool, bool>? elevat
             try
             {
                 using var p = Process.GetProcessById(pid);
-                if (p.ProcessName == info.Name) SetLevel(pid, info.Original, false);
+                if (p.ProcessName == info.Name && ProcessPriorityApi.Get(pid) == info.Applied)
+                    SetLevel(pid, info.Original, false, info.Eco);
             }
             catch (ArgumentException) { } // đã thoát
         }
         _managed.Clear();
     }
 
-    private bool SetLevel(int pid, PriorityLevel level, bool eco) =>
-        ProcessPriorityApi.Set(pid, level, eco) || (elevatedFallback?.Invoke(pid, level, eco) ?? false);
+    private bool SetLevel(int pid, PriorityLevel level, bool eco, bool clearEco) =>
+        ProcessPriorityApi.Set(pid, level, eco, clearEco) || (elevatedFallback?.Invoke(pid, level, eco, clearEco) ?? false);
 }

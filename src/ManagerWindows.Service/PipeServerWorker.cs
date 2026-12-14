@@ -135,7 +135,7 @@ public sealed partial class PipeServerWorker(SystemCleanupService cleanup, Usage
                 if (ProtectedProcesses.IsProtected(name)) return IpcResponse.Fail("Process được bảo vệ");
                 // Chỉ cho đổi ưu tiên process cùng phiên đăng nhập với người gọi (không đụng phiên người khác/session 0).
                 if (clientSession < 0 || session != clientSession) return IpcResponse.Fail("Process không thuộc phiên của bạn");
-                return ProcessPriorityApi.Set(p.Pid, p.Level, p.EcoQoS)
+                return ProcessPriorityApi.Set(p.Pid, p.Level, p.EcoQoS, p.ClearEcoQoS)
                     ? IpcResponse.Success()
                     : IpcResponse.Fail("Không đặt được ưu tiên");
             }
