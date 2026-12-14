@@ -45,22 +45,13 @@ public sealed class PriorityOptions
         ["chrome", "msedge", "firefox", "browser", "Zalo", "Telegram", "OneDrive", "Teams", "ms-teams"];
 }
 
-/// <param name="EcoQoS">Tiến trình đang bật EcoQoS (tự bật, hoặc do app này bật khi hạ ưu tiên).</param>
 public sealed record ProcessSnapshot(
     int Pid,
     string Name,
     PriorityLevel? Current,
     bool IsForeground,
     double CpuPercent,
-    long WorkingSetBytes,
-    bool EcoQoS = false)
-{
-    /// <summary>
-    /// Tiến trình đang ở chế độ nền: ưu tiên dưới Normal hoặc bật EcoQoS. Chrome, Cốc Cốc, Edge, Brave tự đặt như vậy
-    /// cho tab nền (Idle + EcoQoS) và tab nhìn thấy nhưng không dùng (Normal + EcoQoS).
-    /// </summary>
-    public bool IsBackgrounded => Current is < PriorityLevel.Normal || EcoQoS;
-}
+    long WorkingSetBytes);
 
 public sealed record PriorityDecision(int Pid, string Name, PriorityLevel Target, bool EcoQoS, string Reason);
 
@@ -128,12 +119,6 @@ public static class PriorityPolicy
                 (target, eco, reason) = (PriorityLevel.BelowNormal, true, "background");
             }
             else continue;
-
-            // Không bao giờ kéo lên tiến trình đang ở chế độ nền. Trình duyệt tự hạ từng tab nền xuống Idle + EcoQoS;
-            // nâng cả nhóm "chrome" lên AboveNormal (và trước đây còn tắt EcoQoS) mỗi 5 giây khiến mọi tab nền chạy
-            // hết tốc lực, chen CPU với nhau → máy bật lâu, mở nhiều tab là CPU lên 100%.
-            // Trường hợp app này đã tự hạ (Excel nặng) thì PriorityApplier trả lại mức cũ trước, lượt sau mới nâng.
-            if (target > p.Current && p.IsBackgrounded) continue;
 
             if (target > PriorityLevel.High) target = PriorityLevel.High;
             if (!opt.AllowHigh && target > PriorityLevel.AboveNormal) target = PriorityLevel.AboveNormal;
