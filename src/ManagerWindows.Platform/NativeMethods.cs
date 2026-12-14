@@ -73,10 +73,6 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetProcessInformation(SafeProcessHandle process, PROCESS_INFORMATION_CLASS cls, IntPtr info, uint size);
 
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool GetProcessInformation(SafeProcessHandle process, PROCESS_INFORMATION_CLASS cls, IntPtr info, uint size);
-
     // ---- nguồn điện, bộ nhớ ----
     [StructLayout(LayoutKind.Sequential)]
     internal struct SYSTEM_POWER_STATUS

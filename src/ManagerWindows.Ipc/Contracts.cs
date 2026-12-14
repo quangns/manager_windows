@@ -66,8 +66,7 @@ public sealed class IpcResponse
 public sealed record RunCleanupRequest(List<string> RuleIds);
 public sealed record RuleEstimate(string RuleId, long Bytes, int Files);
 public sealed record CleanupResultDto(long FreedBytes, int Deleted, int Failed);
-/// <param name="ClearEcoQoS">Gỡ EcoQoS app đã bật trước đó (khi trả lại mức cũ). Thiếu trong JSON cũ = false.</param>
-public sealed record SetPriorityRequest(int Pid, PriorityLevel Level, bool EcoQoS, bool ClearEcoQoS = false);
+public sealed record SetPriorityRequest(int Pid, PriorityLevel Level, bool EcoQoS);
 public sealed record LaunchCountsRequest(DateTime FromUtc, DateTime ToUtc);
 public sealed record TrimMemoryResult(int Trimmed, int Failed, bool StandbyPurged);
 public sealed record KillProcessRequest(int Pid);
