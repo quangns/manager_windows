@@ -28,6 +28,8 @@ public static class IpcCommands
     /// Chỉ ghi 3 mục cố định dưới khoá chính sách cố định của từng trình duyệt; không đè chính sách quản trị viên đã đặt.
     /// </summary>
     public const string SetBrowserTabSleep = "set-browser-tab-sleep";
+    /// <summary>Chỉ số SMART của ổ (nhiệt độ, độ mòn, giờ chạy, lỗi): chỉ đọc, cần quyền admin nên nhờ service.</summary>
+    public const string GetDiskReliability = "get-disk-reliability";
 }
 
 public static class IpcConstants

@@ -13,6 +13,7 @@
 - **Chụp màn hình** kiểu Lightshot.
 - **Ngủ đông app** và **ngủ đông tab trình duyệt** (Chrome, Cốc Cốc, Brave) không dùng, **ưu tiên CPU** cho app hay dùng, xử lý **file Excel nặng**.
 - **Mini monitor** CPU / GPU / RAM / ổ đĩa luôn hiện trên cùng.
+- **Kiểm tra sức khỏe máy**: cấu hình, độ chai pin, tình trạng ổ cứng (SMART), màn hình xanh, đo tốc độ ổ.
 
 Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu chỉ lưu trên máy, không gửi đi đâu.
 
@@ -36,6 +37,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 
 | Tính năng | Thay thế cho | Bản portable | Bản cài đặt |
 |---|---|:-:|:-:|
+| [Sức khỏe máy: cấu hình, pin, ổ cứng, hiệu năng](#sức-khỏe-máy-cấu-hình-pin-ổ-cứng-hiệu-năng) | CPU-Z, CrystalDiskInfo, CrystalDiskMark, BatteryInfoView | ✔ (SMART ổ cứng cần chạy quyền Admin) | ✔ |
 | [Dọn file rác định kỳ](#dọn-file-rác-tự-động) | CCleaner, Disk Cleanup | ✔ (phần của user) | ✔ (cả thư mục hệ thống) |
 | [Gợi ý file nên xoá, tìm file trùng](#gợi-ý-dọn-file-và-tìm-file-trùng) | Duplicate Cleaner | ✔ | ✔ |
 | [Phân tích dung lượng ổ đĩa](#phân-tích-dung-lượng-ổ-đĩa-kiểu-treesize) | TreeSize, WinDirStat | ✔ | ✔ |
@@ -47,6 +49,16 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 | [Ngủ đông tab trình duyệt](#ngủ-đông-tab-trình-duyệt-chrome-cốc-cốc-brave) | The Great Suspender, Auto Tab Discard | ✔ (hỏi quyền Admin khi lưu) | ✔ |
 | [Thống kê thời gian dùng app](#thống-kê-thời-gian-dùng-app-và-ưu-tiên-cpu) | ManicTime | ✔ (không đếm số lần mở) | ✔ |
 | [Ưu tiên CPU, tăng tốc Excel nặng](#thống-kê-thời-gian-dùng-app-và-ưu-tiên-cpu) | Process Lasso | ✔ | ✔ (cả app chạy quyền admin) |
+
+### Sức khỏe máy: cấu hình, pin, ổ cứng, hiệu năng
+
+- **Điểm sức khỏe 0–100** kèm danh sách vấn đề, nặng nhất lên đầu, có nút mở đúng tab để xử lý.
+- **Cấu hình máy:** hãng, model, số serial, CPU (nhân/luồng/xung), RAM (dung lượng, loại DDR, bus, số khe), card đồ hoạ (VRAM), màn hình, bo mạch chủ, BIOS, phiên bản Windows.
+- **Pin laptop:** độ chai so với lúc mới (dung lượng thiết kế và dung lượng sạc đầy), số chu kỳ sạc, mức pin, thời gian dùng còn lại.
+- **Ổ cứng:** loại (NVMe / SATA SSD / HDD), tình trạng Windows báo, nhiệt độ, độ mòn, số giờ đã chạy, lỗi đọc/ghi (SMART).
+- **Độ ổn định 30 ngày:** số lần màn hình xanh, tắt máy đột ngột, lỗi phần cứng (WHEA), lỗi ổ đĩa trong nhật ký Windows.
+- **Hiệu năng:** CPU và RAM theo thời gian thực, thời gian chạy liên tục, số app khởi động cùng Windows, **đo tốc độ đọc/ghi ổ** (bỏ qua bộ nhớ đệm).
+- **Sao chép báo cáo** dạng chữ để gửi thợ hoặc bộ phận IT. Chỉ đọc, không thay đổi gì trên máy.
 
 ### Dọn file rác tự động
 
@@ -305,6 +317,7 @@ App không chạy được qua junction (Outlook, OneDrive, WSL…) thì đặt 
 
 **Manager Windows** is a free, all-in-one system utility for **Windows 10 and Windows 11 (x64)**, with a Vietnamese/English UI:
 
+- **PC health check:** 0–100 health score; full specs (CPU, RAM type/speed/slots, GPU with VRAM, motherboard, BIOS, serial); laptop battery wear and charge cycles; drive health, temperature, wear and power-on hours (SMART); blue screens, unexpected shutdowns and hardware errors in the last 30 days; live CPU/RAM, startup apps and a cache-bypassing drive speed test. One click copies a text report.
 - **Junk file cleaner:** temp files, Windows Update cache, browser/Teams/Zalo cache, crash dumps. Scheduled cleaning, always with a dry run first.
 - **Free up C: drive:**
   - **Disk space analyzer** like TreeSize/WinDirStat.

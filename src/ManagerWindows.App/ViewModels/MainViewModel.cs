@@ -4,9 +4,10 @@ namespace ManagerWindows.App.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    public static readonly string[] Tabs = ["dashboard", "cleanup", "suggestions", "diskusage", "relocation", "usage", "processes", "hibernation", "priority", "tools", "settings"];
+    public static readonly string[] Tabs = ["dashboard", "health", "cleanup", "suggestions", "diskusage", "relocation", "usage", "processes", "hibernation", "priority", "tools", "settings"];
 
     public DashboardViewModel Dashboard { get; } = new();
+    public HealthViewModel Health { get; } = new();
     public CleanupViewModel Cleanup { get; } = new();
     public SuggestionsViewModel Suggestions { get; } = new();
     public DiskUsageViewModel DiskUsage { get; } = new();
@@ -23,7 +24,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>"v0.2.1 · Bản portable" / "v0.2.1 · Bản cài đặt" ở sidebar, để biết đang mở bản nào.</summary>
     public string EditionText => Services.Edition.Label;
 
-    public MainViewModel() => Dashboard.NavigateRequested = Navigate;
+    public MainViewModel()
+    {
+        Dashboard.NavigateRequested = Navigate;
+        Health.NavigateRequested = Navigate;
+    }
 
     public void Navigate(string? tab)
     {
@@ -43,6 +48,8 @@ public sealed partial class MainViewModel : ObservableObject
         else Processes.Stop();
         if (Tabs[value] == "hibernation") Hibernation.Start();
         else Hibernation.Stop();
+        if (Tabs[value] == "health") Health.Start();
+        else Health.Stop();
 
         // Tải dữ liệu khi mở tab để không làm chậm lúc khởi động.
         switch (Tabs[value])
