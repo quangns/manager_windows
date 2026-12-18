@@ -172,6 +172,9 @@ public sealed partial class PipeServerWorker(SystemCleanupService cleanup, Usage
                 return SetBrowserTabSleep(p);
             }
 
+            case IpcCommands.GetDiskReliability:
+                return IpcResponse.Success(await Task.Run(HardwareInfo.ReadReliability, ct));
+
             case IpcCommands.GetLaunchCounts:
             {
                 var p = IpcServerProtocol.Payload<LaunchCountsRequest>(req);
