@@ -1,0 +1,81 @@
+# Build bản cài đặt + bản portable và đăng GitHub Release.
+# Cách chạy: tab Actions > "Phát hành" > Run workflow (để trống phiên bản = lấy <Version> trong Directory.Build.props),
+# hoặc đẩy tag dạng v0.12.0.
+name: Phát hành
+
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Đánh dấu là bản thử nghiệm (pre-release)"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Đọc phiên bản
+        id: ver
+        run: |
+          VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} không khớp <Version>${VERSION}</Version> trong Directory.Build.props"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Không đăng đè bản đã có
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.ver.outputs.tag }}" >/dev/null 2>&1; then
+            echo "::error::Release ${{ steps.ver.outputs.tag }} đã tồn tại. Tăng <Version> trong Directory.Build.props rồi chạy lại."
+            exit 1
+          fi
+
+      - name: Chạy test và đóng gói
+        run: bash scripts/build-release.sh
+
+      - name: Đăng release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          {
+            echo "## Tải về"
+            echo
+            echo "| File | Dành cho |"
+            echo "|---|---|"
+            echo "| \`ManagerWindows-${VERSION}-win-x64.zip\` | **Bản cài đặt**: giải nén, chạy \`install.cmd\`. Có dịch vụ nền (dọn thư mục hệ thống, đọc SMART ổ cứng, đếm số lần mở app). |"
+            echo "| \`ManagerWindows-${VERSION}-win-x64-portable.zip\` | **Bản portable**: một file exe, không cần cài, dữ liệu lưu cạnh exe. |"
+            echo
+            echo "Windows 10/11 x64, không cần cài .NET. Mã SHA-256 trong \`SHA256SUMS.txt\`."
+            echo
+            echo "## Thay đổi"
+            echo
+            git log -1 --format=%B "$(git log --format=%H -1 -- Directory.Build.props)" | sed '/^Co-Authored-By:/d;/^Claude-Session:/d'
+          } > notes.md
+          PRE=()
+          if [[ "${{ inputs.prerelease }}" == "true" ]]; then PRE=(--prerelease); fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Manager Windows ${VERSION}" --notes-file notes.md "${PRE[@]}" \
+            "dist/ManagerWindows-${VERSION}-win-x64.zip" \
+            "dist/ManagerWindows-${VERSION}-win-x64-portable.zip" \
+            dist/SHA256SUMS.txt
