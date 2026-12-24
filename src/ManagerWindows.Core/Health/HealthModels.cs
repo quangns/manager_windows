@@ -69,7 +69,8 @@ public sealed record HealthInput(
     BatteryReport Battery,
     IReadOnlyList<DiskReport> Disks,
     SystemEventCounts Events,
-    PerformanceSnapshot Performance);
+    PerformanceSnapshot Performance,
+    ThermalSnapshot? Thermal = null);
 
 /// <summary>Mức của một nhận xét: critical | warn | info | ok.</summary>
 public static class HealthLevel

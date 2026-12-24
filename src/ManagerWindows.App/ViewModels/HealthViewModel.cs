@@ -18,10 +18,20 @@ public sealed record InfoRow(string Label, string Value);
 /// <summary>Một ổ vật lý. Level: ok | warn | critical | info (không rõ).</summary>
 public sealed record DiskHealthView(string Name, string Subtitle, string HealthText, string Level, string Details);
 
+/// <summary>Một dòng nhiệt độ (CPU hoặc một card đồ hoạ). Level: ok | warn | critical | info (gần đúng / không rõ).</summary>
+public sealed record TempView(string Label, string Name, string Text, string Level, string Detail);
+
+/// <summary>Một app đang ngốn CPU/GPU (ứng viên làm nóng máy).</summary>
+public sealed record HeatView(string Name, string CpuText, double CpuRatio, string GpuText, double GpuRatio, string Level);
+
 /// <summary>Tab "Sức khỏe máy": cấu hình, pin, ổ cứng, độ ổn định, hiệu năng, đo tốc độ ổ.</summary>
 public sealed partial class HealthViewModel : ViewModelBase
 {
     private readonly CpuMeter _cpuMeter = new();
+    private readonly ProcessMonitorSampler _procSampler = new();
+    private readonly GpuMeter _gpuMeter = new();
+    private IDisposable? _thermal;
+    private bool _sampling;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private CancellationTokenSource? _speedCts;
     private HealthResult? _result;
@@ -34,6 +44,8 @@ public sealed partial class HealthViewModel : ViewModelBase
     public ObservableCollection<InfoRow> PerfRows { get; } = new();
     public ObservableCollection<DiskHealthView> Disks { get; } = new();
     public ObservableCollection<string> SpeedDrives { get; } = new();
+    public ObservableCollection<TempView> Temps { get; } = new();
+    public ObservableCollection<HeatView> HeatSources { get; } = new();
 
     /// <summary>Do MainViewModel gán để nút trong danh sách nhận xét mở được tab khác.</summary>
     public Action<string>? NavigateRequested { get; set; }
@@ -58,6 +70,11 @@ public sealed partial class HealthViewModel : ViewModelBase
     [ObservableProperty] private string _ramText = "";
     [ObservableProperty] private double _ramRatio;
 
+    [ObservableProperty] private string _tempHint = "";
+    [ObservableProperty] private bool _showPawnIoLink;
+    [ObservableProperty] private string _heatSummary = "";
+    [ObservableProperty] private string _heatLevel = "ok";
+
     [ObservableProperty] private string? _selectedSpeedDrive;
     [ObservableProperty] private bool _speedRunning;
     [ObservableProperty] private double _speedProgress;
@@ -74,14 +91,23 @@ public sealed partial class HealthViewModel : ViewModelBase
     public void Start()
     {
         _cpuMeter.Sample();
+        _thermal ??= ThermalMonitor.Instance.Acquire();
         _timer.Start();
         if (!_loaded) _ = RefreshCommand.ExecuteAsync(null);
     }
 
-    public void Stop() => _timer.Stop();
+    public void Stop()
+    {
+        _timer.Stop();
+        _thermal?.Dispose();
+        _thermal = null;
+    }
 
     private void SampleLive()
     {
+        ShowTemperatures(ThermalMonitor.Instance.Current);
+        _ = SampleHeatSourcesAsync();
+
         var cpu = _cpuMeter.Sample();
         var (freePct, total, avail) = SystemInfo.Memory();
         CpuRatio = cpu / 100;
@@ -124,7 +150,9 @@ public sealed partial class HealthViewModel : ViewModelBase
         await Task.Delay(500); // để CpuMeter có khoảng đo
         var cpu = _cpuMeter.Sample();
         var perf = await Task.Run(() => HardwareInfo.ReadPerformance(cpu));
-        _result = HealthEvaluator.Evaluate(new HealthInput(battery, disks, events, perf));
+        var thermal = ThermalMonitor.Instance.Current;
+        _result = HealthEvaluator.Evaluate(new HealthInput(battery, disks, events, perf,
+            thermal.AtUtc > DateTime.UtcNow.AddSeconds(-30) ? thermal : null));
 
         ShowScore(_result);
         ShowConfig(config);
@@ -156,12 +184,96 @@ public sealed partial class HealthViewModel : ViewModelBase
                 HealthEvaluator.Battery => "\uE83F",
                 HealthEvaluator.Disk => "\uEDA2",
                 HealthEvaluator.Stability => "\uE7BA",
+                HealthEvaluator.Temperature => "\uE9CA",
                 _ => "\uE9D9",
             };
             Findings.Add(new ActionItem(glyph, Loc.F(f.Key, f.Args), f.Tab == null ? null : Loc.Instance["Act_View"], f.Tab,
                 f.Level == HealthLevel.Info ? "info" : f.Level));
         }
         if (Findings.Count == 0) Findings.Add(new ActionItem("\uE73E", Loc.Instance["Health_AllGood"], null, null, "ok"));
+    }
+
+    private void ShowTemperatures(ThermalSnapshot t)
+    {
+        Temps.Clear();
+        if (t.AtUtc == DateTime.MinValue)
+        {
+            TempHint = Loc.Instance["Health_T_Reading"];
+            ShowPawnIoLink = false;
+            return;
+        }
+        if (t.CpuC is { } cpu)
+        {
+            var exact = t.CpuSource == "sensor";
+            var detail = exact
+                ? t.CpuMaxCoreC is { } core && core > cpu + 1 ? Loc.F("Health_T_HottestCore", ("temp", $"{core:0}")) : ""
+                : Loc.Instance["Health_T_Acpi"];
+            Temps.Add(new TempView("CPU", "", $"{cpu:0} °C", exact ? Thermal.CpuLevel(cpu) : "info", detail));
+        }
+        else Temps.Add(new TempView("CPU", "", "–", "info", Loc.Instance["Health_T_NoCpu"]));
+        foreach (var g in t.Gpus)
+        {
+            var main = g.MainC;
+            var extra = new List<string>();
+            if (g.HotSpotC is { } hs && g.CoreC != null) extra.Add(Loc.F("Health_T_HotSpot", ("temp", $"{hs:0}")));
+            if (g.MemoryC is { } mem) extra.Add(Loc.F("Health_T_Memory", ("temp", $"{mem:0}")));
+            Temps.Add(new TempView("GPU", g.Name, main is { } m ? $"{m:0} °C" : "–", main is { } mm ? Thermal.GpuLevel(mm) : "info",
+                string.Join(" · ", extra)));
+        }
+
+        var needsDriver = t.CpuSource != "sensor" && ThermalMonitor.Instance.CpuNeedsPawnIo;
+        ShowPawnIoLink = needsDriver;
+        TempHint = t.CpuSource == "sensor" ? ""
+            : needsDriver ? Loc.Instance["Health_T_NeedPawnIo"]
+            : Loc.Instance[Host.IsPortable ? "Health_T_NeedAdminPortable" : "Health_T_NeedService"];
+    }
+
+    /// <summary>Tiến trình ngốn CPU/GPU nhất lúc này (đọc ở luồng nền, mỗi lần một lượt).</summary>
+    private async Task SampleHeatSourcesAsync()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try
+        {
+            var top = await Task.Run(() =>
+            {
+                var procs = _procSampler.Sample();
+                var (_, gpu) = _gpuMeter.SampleWithProcesses();
+                return Thermal.TopHeatSources(procs, gpu, 6);
+            });
+            HeatSources.Clear();
+            foreach (var h in top)
+            {
+                var level = h.CpuPercent >= 50 || h.GpuPercent >= 70 ? "critical" : h.CpuPercent >= 20 || h.GpuPercent >= 40 ? "warn" : "ok";
+                var name = h.Processes > 1 ? $"{h.Name} ×{h.Processes}" : h.Name;
+                HeatSources.Add(new HeatView(name, $"{h.CpuPercent:0}%", h.CpuPercent / 100, $"{h.GpuPercent:0}%", h.GpuPercent / 100, level));
+            }
+
+            var t = ThermalMonitor.Instance.Current;
+            var hot = (t.CpuSource == "sensor" && t.CpuC is { } c && Thermal.CpuLevel(c) != HealthLevel.Ok)
+                      || t.Gpus.Any(g => g.MainC is { } gc && Thermal.GpuLevel(gc) != HealthLevel.Ok);
+            var first = top.FirstOrDefault();
+            HeatLevel = hot ? "warn" : "ok";
+            HeatSummary = first is { Load: >= 15 }
+                ? Loc.F(hot ? "Health_Heat_HotCause" : "Health_Heat_Top", ("app", first.Name),
+                    ("cpu", $"{first.CpuPercent:0}"), ("gpu", $"{first.GpuPercent:0}"))
+                : Loc.Instance[hot ? "Health_Heat_HotNoCause" : "Health_Heat_Idle"];
+        }
+        catch (Exception ex)
+        {
+            Log.Error(nameof(HealthViewModel), ex);
+        }
+        finally { _sampling = false; }
+    }
+
+    [RelayCommand]
+    private void OpenPawnIo()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/namazso/PawnIO.Setup/releases/latest") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     private void ShowConfig(MachineConfig c)
@@ -368,6 +480,9 @@ public sealed partial class HealthViewModel : ViewModelBase
         sb.AppendLine().AppendLine(Loc.Instance["Health_Disks"].ToUpper(CultureInfo.CurrentCulture));
         foreach (var d in Disks)
             sb.AppendLine($"  {d.Name} ({d.Subtitle}): {d.HealthText}{(d.Details.Length > 0 ? " — " + d.Details : "")}");
+        Section(Loc.Instance["Health_Temps"], Temps.Select(t => new InfoRow(t.Name.Length > 0 ? $"{t.Label} {t.Name}" : t.Label,
+            t.Text + (t.Detail.Length > 0 ? $" ({t.Detail})" : ""))));
+        Section(Loc.Instance["Health_Heat"], HeatSources.Select(h => new InfoRow(h.Name, $"CPU {h.CpuText}, GPU {h.GpuText}")));
         Section(Loc.Instance["Health_Stability"], StabilityRows);
         Section(Loc.Instance["Health_Perf"], PerfRows);
         if (SpeedRead != "–" && SpeedRead != "…")

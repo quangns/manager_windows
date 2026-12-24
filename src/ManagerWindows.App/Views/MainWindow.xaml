@@ -381,6 +381,120 @@
                             </Border>
                         </Grid>
 
+                        <!-- Nhiệt độ + app ngốn CPU/GPU (cập nhật mỗi 2 giây khi đang mở tab) -->
+                        <Grid Style="{StaticResource Gap}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="3*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="{l:T Health_Temps}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding Temps}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="0,10">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="22" FontWeight="SemiBold"
+                                                                   VerticalAlignment="Center" Margin="12,0,0,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Level}" Value="warn">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Warning}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Level}" Value="critical">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Critical}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock>
+                                                                <Run Text="{Binding Label, Mode=OneWay}" FontWeight="Medium" />
+                                                                <Run Text="{Binding Name, Mode=OneWay}" Foreground="{DynamicResource InkMuted}" />
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                       Visibility="{Binding Detail, Converter={StaticResource StrVis}}" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding TempHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                               Visibility="{Binding TempHint, Converter={StaticResource StrVis}}" />
+                                    <Button Style="{StaticResource Link}" Content="{l:T Health_T_GetPawnIo}" Command="{Binding OpenPawnIoCommand}"
+                                            HorizontalAlignment="Left" Margin="0,6,0,0"
+                                            Visibility="{Binding ShowPawnIoLink, Converter={StaticResource BoolVis}}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="{l:T Health_Heat_Open}"
+                                                Command="{Binding NavigateCommand}" CommandParameter="processes" VerticalAlignment="Center" />
+                                        <TextBlock Text="{l:T Health_Heat}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <TextBlock Text="{l:T Health_Heat_Desc}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="150" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{l:T Col_App}" Style="{StaticResource Overline}" />
+                                        <TextBlock Grid.Column="1" Text="CPU" Style="{StaticResource Overline}" Margin="12,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="GPU" Style="{StaticResource Overline}" Margin="12,0,0,0" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding HeatSources}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="150" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <DockPanel VerticalAlignment="Center">
+                                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource LevelIcon}" Text="&#xE9CA;" FontSize="12" Margin="0,0,8,0"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <DockPanel Grid.Column="1" Margin="12,0,0,0">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CpuText}" Style="{StaticResource Num}" MinWidth="40"
+                                                                   TextAlignment="Right" Margin="8,0,0,0" />
+                                                        <ProgressBar Style="{StaticResource Meter}" Value="{Binding CpuRatio, Mode=OneWay}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <DockPanel Grid.Column="2" Margin="12,0,0,0">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding GpuText}" Style="{StaticResource Num}" MinWidth="40"
+                                                                   TextAlignment="Right" Margin="8,0,0,0" />
+                                                        <ProgressBar Style="{StaticResource Meter}" Value="{Binding GpuRatio, Mode=OneWay}" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border CornerRadius="6" Padding="10,8" Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource Raised}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HeatLevel}" Value="warn">
+                                                        <Setter Property="Background" Value="{DynamicResource WarningWash}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding HeatSummary}" TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
                         <!-- Cấu hình + pin -->
                         <Grid Style="{StaticResource Gap}">
                             <Grid.ColumnDefinitions>
@@ -2079,6 +2193,9 @@
                                         <CheckBox IsChecked="{Binding ShowRam}" Content="RAM" Margin="0,0,16,0" />
                                         <CheckBox IsChecked="{Binding ShowDisk}" Content="Disk" />
                                     </StackPanel>
+                                </c:SettingRow>
+                                <c:SettingRow Title="{l:T Mini_Temps}">
+                                    <CheckBox IsChecked="{Binding ShowTemps}" />
                                 </c:SettingRow>
                                 <c:SettingRow Title="{l:T Mini_Horizontal}">
                                     <CheckBox IsChecked="{Binding Horizontal}" />

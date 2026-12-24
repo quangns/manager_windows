@@ -1,4 +1,5 @@
 using ManagerWindows.Core.Health;
+using ManagerWindows.Core.Monitoring;
 
 namespace ManagerWindows.Core.Tests;
 
@@ -104,4 +105,67 @@ public class HealthTests
     [InlineData(520, "sata")]
     [InlineData(3200, "fast")]
     public void Disk_speed_rating(double mbps, string rating) => Assert.Equal(rating, HealthEvaluator.RateDiskSpeed(mbps));
+}
+
+public class ThermalTests
+{
+    [Fact]
+    public void Picks_package_then_tctl_then_hottest()
+    {
+        Assert.Equal(71, Thermal.PickCpu([("Core #1", 68), ("CPU Package", 71), ("Core Max", 75)]));
+        Assert.Equal(64, Thermal.PickCpu([("CCD1 (Tdie)", 60), ("Core (Tctl/Tdie)", 64)]));
+        Assert.Equal(58, Thermal.PickCpu([("Core #1 Distance to TjMax", 42), ("Core #1", 55), ("Core #2", 58)]));
+        Assert.Null(Thermal.PickCpu([("CPU Package", 0), ("Core #1", 255)]));
+        Assert.Equal(75, Thermal.MaxCore([("Core #1", 68), ("Core Max", 75), ("Core Average", 70), ("CPU Package", 80)]));
+    }
+
+    [Theory]
+    [InlineData(70, HealthLevel.Ok)]
+    [InlineData(88, HealthLevel.Warn)]
+    [InlineData(97, HealthLevel.Critical)]
+    public void Cpu_levels(double c, string level) => Assert.Equal(level, Thermal.CpuLevel(c));
+
+    [Fact]
+    public void Hot_cpu_and_gpu_become_findings_but_acpi_is_ignored()
+    {
+        var perf = new PerformanceSnapshot(10, 16L << 30, 10L << 30, TimeSpan.FromHours(1), 100, 3, 50, 100L << 30);
+        HealthInput Input(ThermalSnapshot t) => new(BatteryReport.None, [], new SystemEventCounts(30, 0, 0, 0, 0, true), perf, t);
+
+        var hot = new ThermalSnapshot(97, 99, "sensor", [new GpuTemp("RTX 3060", 85, 98, null)], DateTime.UtcNow);
+        var keys = HealthEvaluator.Evaluate(Input(hot)).Findings.Select(f => f.Key).ToList();
+        Assert.Contains("Health_F_CpuHot", keys);
+        Assert.Contains("Health_F_GpuWarm", keys);
+
+        var acpi = new ThermalSnapshot(97, null, "acpi", [], DateTime.UtcNow);
+        Assert.Equal(100, HealthEvaluator.Evaluate(Input(acpi)).Score);
+    }
+
+    [Fact]
+    public void Heat_sources_group_by_name_and_include_gpu()
+    {
+        ProcessSample P(int pid, string name, double cpu) => new(pid, name, null, 1, false, cpu, 0);
+        var procs = new[] { P(0, "Idle", 80), P(10, "chrome", 12), P(11, "chrome", 9), P(20, "game", 5), P(30, "notepad", 0.1) };
+        var gpu = new Dictionary<int, double> { [20] = 95, [11] = 4 };
+        var top = Thermal.TopHeatSources(procs, gpu, 5);
+        Assert.Equal(["game", "chrome"], top.Select(t => t.Name).ToArray());
+        Assert.Equal(2, top[1].Processes);
+        Assert.Equal(21, top[1].CpuPercent, 3);
+        Assert.Equal(4, top[1].GpuPercent);
+    }
+
+    [Fact]
+    public void Gpu_per_process_takes_busiest_engine()
+    {
+        var map = ManagerWindows.Core.Tools.GpuUsage.PerProcess(
+        [
+            ("pid_100_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 40),
+            ("pid_100_luid_0x0_0x1_phys_0_eng_3_engtype_VideoDecode", 10),
+            ("pid_200_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30),
+            ("pid_200_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 5),
+            ("bogus", 50),
+        ]);
+        Assert.Equal(40, map[100]);
+        Assert.Equal(35, map[200]);
+        Assert.Equal(2, map.Count);
+    }
 }

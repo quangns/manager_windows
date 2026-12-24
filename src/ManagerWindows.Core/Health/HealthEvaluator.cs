@@ -13,6 +13,7 @@ public static class HealthEvaluator
     public const string Disk = "disk";
     public const string Stability = "stability";
     public const string Performance = "performance";
+    public const string Temperature = "temperature";
 
     public static HealthResult Evaluate(HealthInput input)
     {
@@ -21,6 +22,7 @@ public static class HealthEvaluator
         foreach (var d in input.Disks) EvaluateDisk(d, f);
         EvaluateEvents(input.Events, f);
         EvaluatePerformance(input.Performance, input.Disks, f);
+        if (input.Thermal != null) EvaluateThermal(input.Thermal, f);
 
         var score = Math.Clamp(100 - f.Sum(x => x.Penalty), 0, 100);
         // Còn vấn đề nghiêm trọng thì không xếp "tốt" dù điểm cao.
@@ -125,6 +127,26 @@ public static class HealthEvaluator
 
         if (disks.FirstOrDefault(d => d.IsSystem) is { MediaType: "HDD" })
             f.Add(new(Performance, HealthLevel.Info, "Health_F_SystemHdd", A(), 5));
+    }
+
+    internal static void EvaluateThermal(ThermalSnapshot t, List<HealthFinding> f)
+    {
+        // ACPI chỉ gần đúng (có máy báo cố định 27,8 °C) nên không chấm điểm theo nó.
+        if (t.CpuC is { } cpu && t.CpuSource == "sensor")
+        {
+            var level = Thermal.CpuLevel(cpu);
+            if (level != HealthLevel.Ok)
+                f.Add(new(Temperature, level, level == HealthLevel.Critical ? "Health_F_CpuHot" : "Health_F_CpuWarm",
+                    A(("temp", (int)Math.Round(cpu))), level == HealthLevel.Critical ? 10 : 4));
+        }
+        foreach (var g in t.Gpus)
+        {
+            if (g.MainC is not { } c) continue;
+            var level = Thermal.GpuLevel(c);
+            if (level != HealthLevel.Ok)
+                f.Add(new(Temperature, level, level == HealthLevel.Critical ? "Health_F_GpuHot" : "Health_F_GpuWarm",
+                    A(("gpu", g.Name), ("temp", (int)Math.Round(c))), level == HealthLevel.Critical ? 10 : 4));
+        }
     }
 
     /// <summary>Đánh giá tốc độ đọc tuần tự (MB/s): slow (kiểu HDD) | sata (SSD SATA) | fast (NVMe).</summary>

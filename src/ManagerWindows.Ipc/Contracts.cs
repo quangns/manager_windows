@@ -30,6 +30,8 @@ public static class IpcCommands
     public const string SetBrowserTabSleep = "set-browser-tab-sleep";
     /// <summary>Chỉ số SMART của ổ (nhiệt độ, độ mòn, giờ chạy, lỗi): chỉ đọc, cần quyền admin nên nhờ service.</summary>
     public const string GetDiskReliability = "get-disk-reliability";
+    /// <summary>Nhiệt độ CPU (cảm biến trong CPU cần quyền admin + driver PawnIO nên nhờ service). Chỉ đọc.</summary>
+    public const string GetTemperatures = "get-temperatures";
 }
 
 public static class IpcConstants

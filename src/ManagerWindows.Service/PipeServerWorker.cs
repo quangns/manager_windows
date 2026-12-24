@@ -93,6 +93,26 @@ public sealed partial class PipeServerWorker(SystemCleanupService cleanup, Usage
         return IpcResponse.Success(results);
     }
 
+    // Một bộ đọc cảm biến dùng chung cho mọi kết nối; app hỏi mỗi vài giây nên giữ kết quả 1,5 giây.
+    private readonly SensorReader _sensors = new(cpu: true, gpu: false);
+    private readonly Lock _sensorLock = new();
+    private ManagerWindows.Core.Health.ThermalSnapshot _lastThermal = ManagerWindows.Core.Health.ThermalSnapshot.Empty;
+
+    private ManagerWindows.Core.Health.ThermalSnapshot ReadTemperatures()
+    {
+        lock (_sensorLock)
+        {
+            if ((DateTime.UtcNow - _lastThermal.AtUtc).TotalSeconds >= 1.5) _lastThermal = _sensors.Read();
+            return _lastThermal;
+        }
+    }
+
+    public override void Dispose()
+    {
+        lock (_sensorLock) _sensors.Dispose();
+        base.Dispose();
+    }
+
     private static PipeSecurity CreateSecurity()
     {
         var sec = new PipeSecurity();
@@ -171,6 +191,9 @@ public sealed partial class PipeServerWorker(SystemCleanupService cleanup, Usage
                 var p = IpcServerProtocol.Payload<TabSleepRequest>(req);
                 return SetBrowserTabSleep(p);
             }
+
+            case IpcCommands.GetTemperatures:
+                return IpcResponse.Success(await Task.Run(ReadTemperatures, ct));
 
             case IpcCommands.GetDiskReliability:
                 return IpcResponse.Success(await Task.Run(HardwareInfo.ReadReliability, ct));

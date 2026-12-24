@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using ManagerWindows.App.Services;
+using ManagerWindows.Core.Health;
 using ManagerWindows.Core.Tools;
 using ManagerWindows.Platform;
 
@@ -27,6 +28,7 @@ public sealed class MiniMonitorWindow : Window
     private readonly DiskMeter _disk = new();
     private readonly Dictionary<string, (TextBlock Label, TextBlock Value)> _cells = new();
     private int _tick;
+    private IDisposable? _thermal;
     private OverlayColors _colors = null!;
 
     public event Action? OptionsChanged;
@@ -51,7 +53,11 @@ public sealed class MiniMonitorWindow : Window
         SourceInitialized += (_, _) => ApplyStyle();
         Loaded += (_, _) => PlaceInitially();
         _timer.Tick += (_, _) => Update();
-        IsVisibleChanged += (_, _) => { if (IsVisible) _timer.Start(); else _timer.Stop(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) _timer.Start(); else _timer.Stop();
+            UpdateThermalSubscription();
+        };
         ContextMenu = BuildMenu();
     }
 
@@ -88,7 +94,20 @@ public sealed class MiniMonitorWindow : Window
         // Ô cuối hàng ngang không cần lề phải: nền màu cân hai bên.
         if (_opt.Horizontal && _panel.Children.Count > 0 && _panel.Children[^1] is FrameworkElement last) last.Margin = new Thickness(0);
         ApplyStyle();
+        UpdateThermalSubscription();
         Update();
+    }
+
+    /// <summary>Chỉ đọc cảm biến khi đang hiện và có bật nhiệt độ cho CPU hoặc GPU.</summary>
+    private void UpdateThermalSubscription()
+    {
+        var want = IsVisible && _opt.Temps && (_opt.Cpu || _opt.Gpu);
+        if (want) _thermal ??= ThermalMonitor.Instance.Acquire();
+        else
+        {
+            _thermal?.Dispose();
+            _thermal = null;
+        }
     }
 
     private static Color ToColor(uint argb) => Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
@@ -130,12 +149,17 @@ public sealed class MiniMonitorWindow : Window
     private void Update()
     {
         if (!IsVisible) return;
-        if (_cells.TryGetValue("CPU", out var cpu)) SetValue(cpu.Value, _cpu.Sample());
+        var thermal = _thermal != null ? ThermalMonitor.Instance.Current : ThermalSnapshot.Empty;
+        // Chỉ hiện nhiệt độ CPU từ cảm biến thật; số ACPI gần đúng dễ gây hiểu nhầm trên ô nhỏ.
+        double? cpuTemp = thermal.CpuSource == "sensor" ? thermal.CpuC : null;
+        var gpuTemp = thermal.Gpus.Select(x => x.MainC).Where(x => x != null).DefaultIfEmpty(null).Max();
+        if (_cells.TryGetValue("CPU", out var cpu)) SetValue(cpu.Value, _cpu.Sample(), temp: cpuTemp, tempLevel: cpuTemp is { } ct ? Thermal.CpuLevel(ct) : null);
         else _cpu.Sample();
         if (_cells.TryGetValue("GPU", out var gpu))
         {
             var g = _gpu.Sample();
-            if (g is { } v) SetValue(gpu.Value, v); else gpu.Value.Text = "–";
+            if (g is { } v) SetValue(gpu.Value, v, temp: gpuTemp, tempLevel: gpuTemp is { } gt ? Thermal.GpuLevel(gt) : null);
+            else gpu.Value.Text = "–";
         }
         if (_cells.TryGetValue("RAM", out var ram))
         {
@@ -147,11 +171,12 @@ public sealed class MiniMonitorWindow : Window
         if (++_tick % 5 == 0) DesktopWindows.BringToTop(new WindowInteropHelper(this).Handle);
     }
 
-    private void SetValue(TextBlock t, double percent, string extra = "")
+    private void SetValue(TextBlock t, double percent, string extra = "", double? temp = null, string? tempLevel = null)
     {
-        t.Text = $"{percent,3:0}%{extra}";
-        // Màu thường < 60%, vàng/cam < 85%, đỏ khi gần đầy (bộ màu sáng hoặc tối tuỳ nền).
-        t.Foreground = Brush(percent >= 85 ? _colors.Critical : percent >= 60 ? _colors.Warning : _colors.Value);
+        t.Text = $"{percent,3:0}%{extra}" + (temp is { } c ? $" {c:0}°" : "");
+        // Màu thường < 60%, vàng/cam < 85%, đỏ khi gần đầy (bộ màu sáng hoặc tối tuỳ nền); nhiệt độ nóng cũng đổi màu.
+        var level = percent >= 85 || tempLevel == HealthLevel.Critical ? 2 : percent >= 60 || tempLevel == HealthLevel.Warn ? 1 : 0;
+        t.Foreground = Brush(level == 2 ? _colors.Critical : level == 1 ? _colors.Warning : _colors.Value);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -174,6 +199,7 @@ public sealed class MiniMonitorWindow : Window
             menu.Items.Add(mi);
         }
         Add("Mini_Horizontal", () => { _opt.Horizontal = !_opt.Horizontal; Changed(); }, _opt.Horizontal);
+        Add("Mini_Temps", () => { _opt.Temps = !_opt.Temps; Changed(); }, _opt.Temps);
         Add("Mini_SizeSmall", () => { _opt.Size = "small"; Changed(); }, _opt.Size == "small");
         Add("Mini_SizeMedium", () => { _opt.Size = "medium"; Changed(); }, _opt.Size == "medium");
         Add("Mini_SizeLarge", () => { _opt.Size = "large"; Changed(); }, _opt.Size == "large");
@@ -200,6 +226,8 @@ public sealed class MiniMonitorWindow : Window
     {
         ThemeManager.Changed -= OnThemeChanged;
         _timer.Stop();
+        _thermal?.Dispose();
+        _thermal = null;
         _gpu.Dispose();
         _disk.Dispose();
         base.OnClosed(e);

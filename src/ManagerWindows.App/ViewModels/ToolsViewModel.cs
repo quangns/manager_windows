@@ -92,6 +92,7 @@ public sealed partial class ToolsViewModel : ViewModelBase
     [ObservableProperty] private bool _showGpu;
     [ObservableProperty] private bool _showRam;
     [ObservableProperty] private bool _showDisk;
+    [ObservableProperty] private bool _showTemps;
     [ObservableProperty] private bool _horizontal;
     [ObservableProperty] private string _overlaySize = "medium";
     [ObservableProperty] private bool _clickThrough;
@@ -118,6 +119,7 @@ public sealed partial class ToolsViewModel : ViewModelBase
         (_openEditor, _copyToClipboard, _autoSave, _saveFolder) = (c.OpenEditor, c.CopyToClipboard, c.AutoSave, CaptureOutput.Folder());
         var o = Opt.Overlay;
         (_showCpu, _showGpu, _showRam, _showDisk, _horizontal, _overlaySize, _clickThrough) = (o.Cpu, o.Gpu, o.Ram, o.Disk, o.Horizontal, o.Size, o.ClickThrough);
+        _showTemps = o.Temps;
         (_overlayBackground, _overlayColor, _overlayOpacity, _overlayTextColor) = (o.Background, o.BackgroundColor, o.BackgroundOpacity, o.TextColor);
         _pickerText = Loc.Instance["Pin_PickerHint"];
         _loading = false;
@@ -305,6 +307,7 @@ public sealed partial class ToolsViewModel : ViewModelBase
     partial void OnShowGpuChanged(bool value) => SaveOverlay();
     partial void OnShowRamChanged(bool value) => SaveOverlay();
     partial void OnShowDiskChanged(bool value) => SaveOverlay();
+    partial void OnShowTempsChanged(bool value) => SaveOverlay();
     partial void OnHorizontalChanged(bool value) => SaveOverlay();
     partial void OnOverlaySizeChanged(string value) => SaveOverlay();
     partial void OnClickThroughChanged(bool value) => SaveOverlay();
@@ -332,6 +335,7 @@ public sealed partial class ToolsViewModel : ViewModelBase
         if (_loading) return;
         var o = Opt.Overlay;
         (o.Cpu, o.Gpu, o.Ram, o.Disk, o.Horizontal, o.Size, o.ClickThrough) = (ShowCpu, ShowGpu, ShowRam, ShowDisk, Horizontal, OverlaySize, ClickThrough);
+        o.Temps = ShowTemps;
         (o.Background, o.BackgroundOpacity, o.TextColor) = (OverlayBackground, Math.Clamp(OverlayOpacity, 10, 100), OverlayTextColor);
         if (OverlayPalette.ParseRgb(OverlayColor) is { } rgb) o.BackgroundColor = $"#{rgb:X6}";
         Host.SaveConfig();
