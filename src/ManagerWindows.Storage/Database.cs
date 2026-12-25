@@ -80,6 +80,40 @@ public sealed class Database
         );
         CREATE INDEX ix_starts_start ON process_starts(start_utc);
         """,
+        // v0.14.0: lịch sử tải máy. keep = 1: giữ tới hết hạn lưu; 0: chỉ giữ 1 giờ gần nhất.
+        // load_runs: phiên app chưa có stopped_utc = app không thoát bình thường (treo máy, mất điện…).
+        """
+        CREATE TABLE load_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at_utc INTEGER NOT NULL,
+            keep INTEGER NOT NULL,
+            cpu REAL NOT NULL,
+            gpu REAL,
+            ram REAL NOT NULL,
+            disk REAL NOT NULL,
+            cpu_temp REAL,
+            gpu_temp REAL,
+            processes INTEGER NOT NULL,
+            threads INTEGER NOT NULL,
+            apps BLOB NOT NULL
+        );
+        CREATE INDEX ix_load_samples_at ON load_samples(at_utc);
+        CREATE TABLE load_incidents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            problem TEXT NOT NULL,
+            start_utc INTEGER NOT NULL,
+            end_utc INTEGER,
+            peak REAL NOT NULL,
+            culprits TEXT NOT NULL,
+            throttled TEXT NOT NULL
+        );
+        CREATE INDEX ix_load_incidents_start ON load_incidents(start_utc);
+        CREATE TABLE load_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            started_utc INTEGER NOT NULL,
+            stopped_utc INTEGER
+        );
+        """,
     ];
 
     private void Migrate()

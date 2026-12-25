@@ -45,8 +45,12 @@ public sealed partial class HibernationViewModel : ViewModelBase
         LoadTabSleep();
         _pickerText = Loc.Instance["Hib_PickerHint"];
         _timer.Tick += (_, _) => Refresh();
-        Host.Hibernation.Changed += () => Application.Current.Dispatcher.BeginInvoke(Refresh);
+        Host.Hibernation.Changed += OnChanged;
     }
+
+    private void OnChanged() => Application.Current.Dispatcher.BeginInvoke(Refresh);
+
+    public void Detach() => Host.Hibernation.Changed -= OnChanged;
 
     public void Start()
     {

@@ -18,6 +18,9 @@ public sealed class ThermalMonitor
 
     private readonly Lock _gate = new();
     private int _users;
+    /// <summary>Số nơi đang hiện nhiệt độ cho người dùng xem (không tính lịch sử tải chạy nền).</summary>
+    private int _viewers;
+    private string? _lastError;
     private CancellationTokenSource? _cts;
     private DateTime _serviceRetryUtc = DateTime.MinValue;
 
@@ -30,10 +33,12 @@ public sealed class ThermalMonitor
     private ThermalMonitor() => SensorReader.Log = ex => Log.Error("Sensors", ex);
 
     /// <summary>Bắt đầu theo dõi; Dispose kết quả khi thôi xem. Nhiều nơi cùng xem thì chỉ chạy một vòng đọc.</summary>
-    public IDisposable Acquire()
+    /// <param name="background">Chỉ để ghi lịch sử: đọc mỗi 10 giây và bỏ vùng nhiệt ACPI (mỗi lần hỏi là một truy vấn WMI tốn CPU).</param>
+    public IDisposable Acquire(bool background = false)
     {
         lock (_gate)
         {
+            if (!background) _viewers++;
             if (_users++ == 0)
             {
                 _cts = new CancellationTokenSource();
@@ -41,10 +46,10 @@ public sealed class ThermalMonitor
                 _ = Task.Run(() => LoopAsync(ct), ct);
             }
         }
-        return new Release(this);
+        return new Release(this, background);
     }
 
-    private sealed class Release(ThermalMonitor owner) : IDisposable
+    private sealed class Release(ThermalMonitor owner, bool background) : IDisposable
     {
         private int _done;
 
@@ -52,11 +57,12 @@ public sealed class ThermalMonitor
         {
             if (Interlocked.Exchange(ref _done, 1) == 1) return;
             lock (owner._gate)
-                if (--owner._users == 0)
-                {
-                    owner._cts?.Cancel();
-                    owner._cts = null;
-                }
+            {
+                if (!background) owner._viewers--;
+                if (--owner._users > 0) return;
+                owner._cts?.Cancel();
+                owner._cts = null;
+            }
         }
     }
 
@@ -68,9 +74,16 @@ public sealed class ThermalMonitor
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         do
         {
+            // Không ai đang xem: đọc thưa (nơi xem vừa mở thì nhịp 2 giây kế tiếp sẽ đọc ngay).
+            if (Volatile.Read(ref _viewers) == 0 && (DateTime.UtcNow - Current.AtUtc).TotalSeconds < 9) continue;
             try { Current = await ReadOnceAsync(reader, ct); }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) { Log.Error(nameof(ThermalMonitor), ex); }
+            catch (Exception ex)
+            {
+                // Lỗi lặp lại mỗi 2 giây: chỉ ghi lần đầu để log không phình.
+                if (_lastError != ex.Message) Log.Error(nameof(ThermalMonitor), ex);
+                _lastError = ex.Message;
+            }
         }
         while (await WaitAsync(timer, ct));
     }
@@ -104,6 +117,7 @@ public sealed class ThermalMonitor
         }
 
         CpuNeedsPawnIo = !SensorReader.PawnIoInstalled();
+        if (Volatile.Read(ref _viewers) == 0) return local;
         var acpi = SensorReader.AcpiCpuTemperature();
         return acpi == null ? local : local with { CpuC = acpi, CpuSource = "acpi" };
     }

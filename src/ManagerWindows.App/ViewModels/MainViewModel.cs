@@ -2,9 +2,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ManagerWindows.App.ViewModels;
 
+/// <summary>Các tab của cửa sổ chính.</summary>
 public sealed partial class MainViewModel : ObservableObject
 {
-    public static readonly string[] Tabs = ["dashboard", "health", "cleanup", "suggestions", "diskusage", "relocation", "usage", "processes", "hibernation", "priority", "tools", "settings"];
+    public static readonly string[] Tabs = ["dashboard", "health", "cleanup", "suggestions", "diskusage", "relocation", "usage", "processes", "loadhistory", "hibernation", "priority", "tools", "settings"];
 
     public DashboardViewModel Dashboard { get; } = new();
     public HealthViewModel Health { get; } = new();
@@ -14,6 +15,7 @@ public sealed partial class MainViewModel : ObservableObject
     public RelocationViewModel Relocation { get; } = new();
     public UsageViewModel Usage { get; } = new();
     public ProcessesViewModel Processes { get; } = new();
+    public LoadHistoryViewModel LoadHistory { get; } = new();
     public HibernationViewModel Hibernation { get; } = new();
     public PriorityViewModel Priority { get; } = new();
     public ToolsViewModel Tools { get; } = new();
@@ -28,6 +30,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Dashboard.NavigateRequested = Navigate;
         Health.NavigateRequested = Navigate;
+        LoadHistory.NavigateRequested = Navigate;
     }
 
     public void Navigate(string? tab)
@@ -41,7 +44,34 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnSelectedTabChanged(int value) => OnTabShown(value);
 
-    private void OnTabShown(int value)
+    /// <summary>Cửa sổ bị ẩn/thu nhỏ: dừng mọi vòng cập nhật giao diện để app không tốn CPU khi không ai xem.</summary>
+    public void Pause()
+    {
+        Processes.Stop();
+        Hibernation.Stop();
+        Health.Stop();
+        Priority.Stop();
+    }
+
+    /// <summary>Cửa sổ hiện lại: chạy tiếp phần cập nhật của tab đang mở.</summary>
+    public void Resume() => StartLive(SelectedTab);
+
+    /// <summary>Đang có thao tác chạy dở (quét, chuyển data, dọn…): chưa được giải phóng cửa sổ.</summary>
+    public bool Busy => new ViewModelBase[] { Dashboard, Health, Cleanup, Suggestions, DiskUsage, Relocation, Usage, Processes, LoadHistory, Hibernation, Priority, Tools, Settings }
+        .Any(v => v.Busy) || Health.SpeedRunning;
+
+    /// <summary>Bỏ hẳn: dừng cập nhật và gỡ sự kiện của các dịch vụ sống lâu hơn cửa sổ, nếu không bộ nhớ không được thu hồi.</summary>
+    public void Release()
+    {
+        Pause();
+        Processes.Detach();
+        Health.Detach();
+        Hibernation.Detach();
+        Priority.Detach();
+        Tools.Detach();
+    }
+
+    private void StartLive(int value)
     {
         // Bảng tiến trình chỉ lấy mẫu khi đang mở tab.
         if (Tabs[value] == "processes") Processes.Start();
@@ -50,6 +80,13 @@ public sealed partial class MainViewModel : ObservableObject
         else Hibernation.Stop();
         if (Tabs[value] == "health") Health.Start();
         else Health.Stop();
+        if (Tabs[value] == "priority") Priority.Start();
+        else Priority.Stop();
+    }
+
+    private void OnTabShown(int value)
+    {
+        StartLive(value);
 
         // Tải dữ liệu khi mở tab để không làm chậm lúc khởi động.
         switch (Tabs[value])
@@ -58,6 +95,7 @@ public sealed partial class MainViewModel : ObservableObject
             case "diskusage": DiskUsage.LoadDrives(); break;
             case "relocation": Relocation.LoadRecords(); break;
             case "usage": _ = Usage.RefreshCommand.ExecuteAsync(null); break;
+            case "loadhistory": _ = LoadHistory.RefreshCommand.ExecuteAsync(null); break;
             case "priority": _ = Priority.LoadAppsCommand.ExecuteAsync(null); break;
             case "tools": Tools.Start(); break;
         }

@@ -1643,6 +1643,157 @@
             </DockPanel>
         </TabItem>
 
+        <!-- ===================== LỊCH SỬ TẢI ===================== -->
+        <TabItem Tag="&#xE81C;" Header="{l:T Tab_LoadHistory}" DataContext="{Binding LoadHistory}">
+            <DockPanel Style="{StaticResource Page}">
+                <c:PageHeader DockPanel.Dock="Top" Title="{l:T Tab_LoadHistory}" Subtitle="{l:T Load_Subtitle}">
+                    <c:PageHeader.Actions>
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox ItemsSource="{Binding Periods}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                      SelectedValue="{Binding PeriodHours}" Width="140" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource Secondary}" Content="{l:T Load_CopyReport}" Command="{Binding CopyReportCommand}"
+                                    IsEnabled="{Binding HasSamples}" />
+                            <Button Style="{StaticResource Secondary}" Content="{l:T Btn_Refresh}" Command="{Binding RefreshCommand}" />
+                        </StackPanel>
+                    </c:PageHeader.Actions>
+                </c:PageHeader>
+                <ContentControl DockPanel.Dock="Bottom" Content="{Binding}" ContentTemplate="{StaticResource StatusBar}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <!-- Chú giải: màu đi kèm chữ -->
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Border Width="14" Height="3" CornerRadius="1.5" Background="{DynamicResource ChartBar}" Margin="0,0,6,0" />
+                                        <TextBlock Text="CPU" Style="{StaticResource Muted}" Margin="0,0,16,0" />
+                                        <Border Width="14" Height="3" CornerRadius="1.5" Background="{DynamicResource ChartSecond}" Margin="0,0,6,0" />
+                                        <TextBlock Text="RAM" Style="{StaticResource Muted}" Margin="0,0,16,0" />
+                                        <Border Width="14" Height="12" CornerRadius="3" Background="{DynamicResource WarningWash}"
+                                                BorderBrush="{DynamicResource Hairline}" BorderThickness="1" Margin="0,0,6,0" />
+                                        <TextBlock Text="{l:T Load_LegendIncident}" Style="{StaticResource Muted}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{l:T Load_Chart}" Style="{StaticResource CardTitle}" />
+                                </DockPanel>
+                                <Grid Height="190">
+                                    <c:LoadChart Data="{Binding Chart}" SelectedAt="{Binding SelectedAt}"
+                                                 CpuBrush="{DynamicResource ChartBar}" RamBrush="{DynamicResource ChartSecond}"
+                                                 GridBrush="{DynamicResource Hairline}" TextBrush="{DynamicResource InkMuted}"
+                                                 BandBrush="{DynamicResource WarningWash}" CursorBrush="{DynamicResource Ink}"
+                                                 FontFamily="{StaticResource MonoFont}" />
+                                    <TextBlock Text="{l:T Load_NoData}" Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               IsHitTestVisible="False" Visibility="{Binding HasSamples, Converter={StaticResource BoolVisInv}}" />
+                                </Grid>
+                                <TextBlock Text="{l:T Load_ChartHint}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="{l:T Load_Incidents}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                                <TextBlock Text="{l:T Load_NoIncidents}" Style="{StaticResource Muted}"
+                                           Visibility="{Binding NoIncidents, Converter={StaticResource BoolVis}}" />
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" c:Wheel.PassThrough="True">
+                                    <ItemsControl ItemsSource="{Binding Incidents}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,6">
+                                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource LevelIcon}" Text="&#xE7BA;" FontSize="13"
+                                                               VerticalAlignment="Top" Margin="0,2,10,0" />
+                                                    <Button DockPanel.Dock="Right" Content="{l:T Load_ShowIncident}" Style="{StaticResource Link}" VerticalAlignment="Top"
+                                                            Command="{Binding DataContext.ShowIncidentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Style="{StaticResource Muted}" Width="190"
+                                                               FontFamily="{StaticResource MonoFont}" FontSize="12" Margin="0,1,12,0" TextWrapping="Wrap" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Text}" FontWeight="Medium" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Culprits}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                   Visibility="{Binding Culprits, Converter={StaticResource StrVis}}" />
+                                                        <TextBlock Text="{Binding Action}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                   Visibility="{Binding Action, Converter={StaticResource StrVis}}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="{l:T Load_ClearSelection}" Style="{StaticResource Link}" Command="{Binding ClearSelectionCommand}"
+                                        Visibility="{Binding HasSelection, Converter={StaticResource BoolVis}}" />
+                                <Button Content="{l:T Load_OpenProcesses}" Style="{StaticResource Link}" Command="{Binding OpenProcessesCommand}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding AppsTitle}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border Style="{StaticResource TableCard}" Margin="0,0,0,16">
+                            <DataGrid c:Table.Apply="True" ItemsSource="{Binding Apps}" IsReadOnly="True" MaxHeight="360" c:Wheel.PassThrough="True">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="{l:T Col_App}" Width="*" SortMemberPath="DisplayName">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                    <TextBlock Text="{Binding Name}" Foreground="{DynamicResource InkMuted}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="11.5" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="CPU" Width="80" SortMemberPath="Cpu">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding CpuText}" Style="{StaticResource Num}" Margin="0,0,12,0" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="{l:T Load_ColPeakCpu}" Width="120" SortMemberPath="PeakCpu">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding PeakCpuText}" Style="{StaticResource Num}" Margin="0,0,12,0" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="GPU" Width="80" SortMemberPath="Gpu">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding GpuText}" Style="{StaticResource Num}" Margin="0,0,12,0" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="RAM" Width="100" SortMemberPath="Ram">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding RamText}" Style="{StaticResource Num}" Margin="0,0,12,0" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="{l:T Load_ColThreads}" Width="90" SortMemberPath="Threads">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding ThreadsText}" Style="{StaticResource Num}" Margin="0,0,12,0" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Padding="20,14">
+                            <StackPanel>
+                                <CheckBox Content="{l:T Load_AutoThrottle}" IsChecked="{Binding AutoThrottle}" IsEnabled="{Binding Recording}" />
+                                <TextBlock Text="{l:T Load_AutoThrottleNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="26,4,0,12" />
+                                <CheckBox Content="{l:T Load_Recording}" IsChecked="{Binding Recording}" />
+                                <TextBlock Text="{l:T Load_RecordingNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="26,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </TabItem>
+
         <!-- ===================== NGỦ ĐÔNG ===================== -->
         <TabItem Tag="&#xE708;" Header="{l:T Tab_Hibernation}" DataContext="{Binding Hibernation}">
             <DockPanel Style="{StaticResource Page}">

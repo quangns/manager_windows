@@ -101,48 +101,6 @@ public static class ProcessPriorityApi
     };
 }
 
-/// <summary>Chụp danh sách process kèm %CPU (tính từ chênh lệch thời gian CPU giữa hai lần chụp).</summary>
-[SupportedOSPlatform("windows")]
-public sealed class ProcessSampler
-{
-    private readonly Dictionary<int, (DateTime StartTime, TimeSpan Cpu, DateTime At)> _last = new();
-
-    public List<ProcessSnapshot> Sample(int foregroundPid)
-    {
-        var now = DateTime.UtcNow;
-        var result = new List<ProcessSnapshot>();
-        var seen = new HashSet<int>();
-        foreach (var p in Process.GetProcesses())
-        {
-            using (p)
-            {
-                if (p.Id is 0 or 4) continue;
-                double cpu = 0;
-                long ws;
-                try
-                {
-                    ws = p.WorkingSet64;
-                    var start = p.StartTime;
-                    var total = p.TotalProcessorTime;
-                    // So khớp cả StartTime để không nhầm khi PID bị dùng lại.
-                    if (_last.TryGetValue(p.Id, out var prev) && prev.StartTime == start)
-                    {
-                        var wall = (now - prev.At).TotalMilliseconds * Environment.ProcessorCount;
-                        if (wall > 0) cpu = Math.Clamp((total - prev.Cpu).TotalMilliseconds * 100.0 / wall, 0, 100);
-                    }
-                    _last[p.Id] = (start, total, now);
-                }
-                catch { continue; } // process hệ thống không đọc được
-                seen.Add(p.Id);
-                var (level, eco) = ProcessPriorityApi.Query(p.Id);
-                result.Add(new ProcessSnapshot(p.Id, p.ProcessName, level, p.Id == foregroundPid, cpu, ws, eco));
-            }
-        }
-        foreach (var gone in _last.Keys.Where(k => !seen.Contains(k)).ToList()) _last.Remove(gone);
-        return result;
-    }
-}
-
 /// <summary>
 /// Áp dụng quyết định của <see cref="PriorityPolicy"/> và nhớ mức ban đầu để trả lại khi process ra khỏi
 /// diện ưu tiên hoặc khi tắt tính năng/thoát app.

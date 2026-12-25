@@ -24,15 +24,18 @@ public sealed class AppHost
     public CleanupRunRepository Runs { get; }
     public RelocationRepository Relocations { get; }
     public UsageRepository Usage { get; }
+    public LoadHistoryRepository LoadHistory { get; }
     public List<CleanupRule> Rules { get; }
     public List<AppProfile> Profiles { get; }
     public IpcClient Service { get; } = new();
 
+    public ProcessScanner Processes { get; } = new();
     public UsageTracker UsageTracker { get; }
     public CleanupScheduler Scheduler { get; }
     public PriorityController Priority { get; }
     public RelocationService Relocation { get; }
     public BackgroundWatcher BackgroundWatcher { get; }
+    public LoadRecorder LoadRecorder { get; }
     public LeftoverWatcher LeftoverWatcher { get; }
     public HibernationService Hibernation { get; }
 
@@ -65,6 +68,7 @@ public sealed class AppHost
         Runs = new CleanupRunRepository(Db);
         Relocations = new RelocationRepository(Db);
         Usage = new UsageRepository(Db);
+        LoadHistory = new LoadHistoryRepository(Db);
 
         using (var rules = OpenRules("cleanup-rules.json")) Rules = RuleLoader.Parse(rules);
         using (var profiles = OpenRules("app-profiles.json")) Profiles = AppProfile.Parse(profiles);
@@ -74,6 +78,7 @@ public sealed class AppHost
         Priority = new PriorityController(this);
         Relocation = new RelocationService(this);
         BackgroundWatcher = new BackgroundWatcher(this);
+        LoadRecorder = new LoadRecorder(this);
         LeftoverWatcher = new LeftoverWatcher(this);
         Hibernation = new HibernationService(this);
     }
@@ -143,10 +148,12 @@ public sealed class AppHost
         Scheduler.Start();
         Priority.Start();
         BackgroundWatcher.Start();
+        LoadRecorder.Start();
         LeftoverWatcher.Start();
         Hibernation.Attach(); // luồng UI: móc sự kiện cửa sổ, đánh thức app còn ngủ từ lần trước
         Hibernation.Start();
         Relocation.StartHealthChecks();
+        Task.Run(Edition.DeleteOldExtractions);
     }
 
     public void Stop()
@@ -155,6 +162,7 @@ public sealed class AppHost
         Scheduler.Stop();
         Priority.Stop();
         BackgroundWatcher.Stop();
+        LoadRecorder.Stop();
         LeftoverWatcher.Stop();
         Hibernation.Stop(); // đánh thức mọi app đang ngủ
         Relocation.Stop();
@@ -224,6 +232,17 @@ public static class Log
 
     public static void Error(string source, Exception ex) => Write("ERROR", source, ex.ToString());
     public static void Info(string source, string message) => Write("INFO", source, message);
+
+    /// <summary>Xoá log cũ hơn số ngày này để thư mục log không phình mãi.</summary>
+    public static void DeleteOld(int days = 14)
+    {
+        try
+        {
+            foreach (var f in new DirectoryInfo(Dir).EnumerateFiles("app-*.log"))
+                if (DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromDays(days)) f.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 
     private static void Write(string level, string source, string message)
     {

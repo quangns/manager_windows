@@ -156,6 +156,8 @@ public sealed partial class ProcessesViewModel : ViewModelBase
 
     public void Stop() => _timer.Stop();
 
+    public void Detach() => _diskMeter.Dispose();
+
     partial void OnAutoStopIdleChanged(bool value) => SaveAutoStop();
     partial void OnAutoStopClosedChanged(bool value) => SaveAutoStop();
 
