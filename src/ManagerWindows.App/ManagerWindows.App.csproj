@@ -9,9 +9,16 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- App nằm nền cả ngày: ưu tiên ít RAM hơn tốc độ tối đa. Chỉ kèm thông báo lỗi .NET tiếng Anh, bỏ 13 ngôn ngữ khác. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- dotnet publish -p:PortableBuild=true: bản portable một file exe (dữ liệu cạnh exe, không cần portable.txt) -->
     <DefineConstants Condition="'$(PortableBuild)' == 'true'">$(DefineConstants);PORTABLE</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.1.3" />

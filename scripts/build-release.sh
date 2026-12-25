@@ -28,7 +28,10 @@ rm -rf dist && mkdir -p dist/build/app dist/build/service
 "$DOTNET" test tests/ManagerWindows.Core.Tests -c Release --nologo -v q --disable-build-servers
 
 COMMON=(-c Release -r win-x64 --self-contained true --nologo -v q --disable-build-servers -p:DebugType=none)
-SINGLE=(-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true)
+SINGLE=(-p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true)
+# Nén trong exe bắt .NET giải nén thư viện vào RAM riêng mỗi lần chạy (thêm khoảng 60 MB RAM). Bản cài đặt không nén trong exe,
+# install.ps1 nén bằng NTFS (compact /exe:lzx): vẫn nhỏ trên đĩa mà không tốn RAM. Bản portable giữ nén để file exe nhỏ.
+COMPRESS=(-p:EnableCompressionInSingleFile=true)
 APP_OBJ_DLL=src/ManagerWindows.App/obj/Release/net10.0-windows/win-x64/ManagerWindows.App.dll
 
 # Nhãn loại bản (AssemblyMetadata ManagerWindowsEdition) trên dll trung gian — exe một file đã nén nên không dò được.
@@ -87,7 +90,7 @@ write_guide "$INST/Huong-dan-su-dung.txt" scripts/Huong-dan-cai-dat.txt
 
 # ---------- Bản portable: một file exe tự chứa + file hướng dẫn ----------
 rm -rf src/ManagerWindows.App/obj/Release
-"$DOTNET" publish src/ManagerWindows.App "${COMMON[@]}" "${SINGLE[@]}" -p:PortableBuild=true -o dist/build/portable
+"$DOTNET" publish src/ManagerWindows.App "${COMMON[@]}" "${SINGLE[@]}" "${COMPRESS[@]}" -p:PortableBuild=true -o dist/build/portable
 check_edition portable
 PORT=dist/portable/ManagerWindows-Portable
 mkdir -p "$PORT"
