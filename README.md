@@ -37,7 +37,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 
 | Tính năng | Thay thế cho | Bản portable | Bản cài đặt |
 |---|---|:-:|:-:|
-| [Sức khỏe máy: cấu hình, pin, ổ cứng, hiệu năng](#sức-khỏe-máy-cấu-hình-pin-ổ-cứng-hiệu-năng) | CPU-Z, CrystalDiskInfo, CrystalDiskMark, BatteryInfoView | ✔ (SMART ổ cứng cần chạy quyền Admin) | ✔ |
+| [Sức khỏe máy: cấu hình, pin, ổ cứng, hiệu năng](#sức-khỏe-máy-cấu-hình-pin-ổ-cứng-hiệu-năng) | CPU-Z, CrystalDiskInfo, CrystalDiskMark, BatteryInfoView, HWMonitor | ✔ (SMART ổ cứng cần chạy quyền Admin) | ✔ |
 | [Dọn file rác định kỳ](#dọn-file-rác-tự-động) | CCleaner, Disk Cleanup | ✔ (phần của user) | ✔ (cả thư mục hệ thống) |
 | [Gợi ý file nên xoá, tìm file trùng](#gợi-ý-dọn-file-và-tìm-file-trùng) | Duplicate Cleaner | ✔ | ✔ |
 | [Phân tích dung lượng ổ đĩa](#phân-tích-dung-lượng-ổ-đĩa-kiểu-treesize) | TreeSize, WinDirStat | ✔ | ✔ |
@@ -57,6 +57,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 - **Pin laptop:** độ chai so với lúc mới (dung lượng thiết kế và dung lượng sạc đầy), số chu kỳ sạc, mức pin, thời gian dùng còn lại.
 - **Ổ cứng:** loại (NVMe / SATA SSD / HDD), tình trạng Windows báo, nhiệt độ, độ mòn, số giờ đã chạy, lỗi đọc/ghi (SMART).
 - **Độ ổn định 30 ngày:** số lần màn hình xanh, tắt máy đột ngột, lỗi phần cứng (WHEA), lỗi ổ đĩa trong nhật ký Windows.
+- **Nhiệt độ CPU / GPU** cập nhật mỗi 2 giây, kèm **danh sách app đang ngốn CPU / GPU** để biết cái gì làm nóng máy. Mini monitor cũng hiện nhiệt độ cạnh % CPU / GPU. Nhiệt độ GPU (NVIDIA, AMD) đọc được ngay; nhiệt độ CPU cần dịch vụ nền (bản cài đặt) hoặc chạy quyền Admin, và cần cài driver [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) (miễn phí, có chữ ký số).
 - **Hiệu năng:** CPU và RAM theo thời gian thực, thời gian chạy liên tục, số app khởi động cùng Windows, **đo tốc độ đọc/ghi ổ** (bỏ qua bộ nhớ đệm).
 - **Sao chép báo cáo** dạng chữ để gửi thợ hoặc bộ phận IT. Chỉ đọc, không thay đổi gì trên máy.
 
@@ -317,7 +318,7 @@ App không chạy được qua junction (Outlook, OneDrive, WSL…) thì đặt 
 
 **Manager Windows** is a free, all-in-one system utility for **Windows 10 and Windows 11 (x64)**, with a Vietnamese/English UI:
 
-- **PC health check:** 0–100 health score; full specs (CPU, RAM type/speed/slots, GPU with VRAM, motherboard, BIOS, serial); laptop battery wear and charge cycles; drive health, temperature, wear and power-on hours (SMART); blue screens, unexpected shutdowns and hardware errors in the last 30 days; live CPU/RAM, startup apps and a cache-bypassing drive speed test. One click copies a text report.
+- **PC health check:** 0–100 health score; full specs (CPU, RAM type/speed/slots, GPU with VRAM, motherboard, BIOS, serial); laptop battery wear and charge cycles; drive health, temperature, wear and power-on hours (SMART); blue screens, unexpected shutdowns and hardware errors in the last 30 days; CPU/GPU temperatures with the apps using the most CPU/GPU (CPU temperature needs the PawnIO driver); live CPU/RAM, startup apps and a cache-bypassing drive speed test. One click copies a text report.
 - **Junk file cleaner:** temp files, Windows Update cache, browser/Teams/Zalo cache, crash dumps. Scheduled cleaning, always with a dry run first.
 - **Free up C: drive:**
   - **Disk space analyzer** like TreeSize/WinDirStat.

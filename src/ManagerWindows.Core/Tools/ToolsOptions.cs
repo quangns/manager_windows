@@ -41,6 +41,8 @@ public sealed class OverlayOptions
     public bool Gpu { get; set; } = true;
     public bool Ram { get; set; } = true;
     public bool Disk { get; set; } = true;
+    /// <summary>Hiện nhiệt độ cạnh % CPU / GPU (khi đọc được cảm biến).</summary>
+    public bool Temps { get; set; } = true;
     /// <summary>true = một hàng ngang, false = cột dọc.</summary>
     public bool Horizontal { get; set; } = true;
     /// <summary>Cỡ chữ: "small" | "medium" | "large".</summary>

@@ -275,17 +275,26 @@ public sealed class GpuMeter : IDisposable
         catch (DllNotFoundException) { _ok = false; }
     }
 
-    public double? Sample()
+    public double? Sample() => Read() is { } items ? GpuUsage.Aggregate(items) : null;
+
+    /// <summary>% GPU toàn máy và % GPU từng tiến trình (theo pid) trong cùng một lần đọc.</summary>
+    public (double? Total, Dictionary<int, double> PerProcess) SampleWithProcesses()
+    {
+        var items = Read();
+        return items == null ? (null, new()) : (GpuUsage.Aggregate(items), GpuUsage.PerProcess(items));
+    }
+
+    private List<(string, double)>? Read()
     {
         if (!_ok || PdhCollectQueryData(_query) != 0) return null;
         var items = new List<(string, double)>();
         uint size = 0;
         if (PdhGetFormattedCounterArray(_counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, ref size, out _, IntPtr.Zero) != PDH_MORE_DATA || size == 0)
-            return 0;
+            return items;
         var buffer = Marshal.AllocHGlobal((int)size);
         try
         {
-            if (PdhGetFormattedCounterArray(_counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, ref size, out var count, buffer) != 0) return 0;
+            if (PdhGetFormattedCounterArray(_counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, ref size, out var count, buffer) != 0) return items;
             var itemSize = Marshal.SizeOf<PDH_FMT_COUNTERVALUE_ITEM>();
             for (var i = 0; i < count; i++)
             {
@@ -295,7 +304,7 @@ public sealed class GpuMeter : IDisposable
             }
         }
         finally { Marshal.FreeHGlobal(buffer); }
-        return GpuUsage.Aggregate(items);
+        return items;
     }
 
     public void Dispose()

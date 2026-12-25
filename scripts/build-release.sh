@@ -59,6 +59,12 @@ if "GIẤY PHÉP FONT" not in text:
              "The app embeds the Be Vietnam Pro and JetBrains Mono fonts, licensed under the SIL Open Font License 1.1 (full text below).\n")
 for lic in licenses:
     text += "\n" + "-" * 72 + "\n" + open(lic, encoding="utf-8").read().strip() + "\n"
+if "LibreHardwareMonitorLib" not in text:
+    text += ("\n" + "-" * 72 + "\n"
+             "THƯ VIỆN BÊN THỨ BA / THIRD-PARTY LIBRARIES\n"
+             "LibreHardwareMonitorLib (đọc nhiệt độ CPU/GPU / CPU and GPU temperatures), Mozilla Public License 2.0,\n"
+             "dùng nguyên bản không sửa / used unmodified. Mã nguồn / source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor\n"
+             "Toàn văn giấy phép / license text: https://www.mozilla.org/MPL/2.0/\n")
 open(out, "w", encoding="utf-8-sig", newline="\r\n").write(text)
 PY
 }
