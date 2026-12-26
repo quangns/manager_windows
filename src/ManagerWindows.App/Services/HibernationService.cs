@@ -22,6 +22,7 @@ public sealed class HibernationService : BackgroundLoop
 {
     private readonly AppHost _host;
     private readonly AppActivityTracker _activity = new(DateTime.UtcNow);
+    // Bộ lấy mẫu riêng: % CPU và tốc độ đọc ghi phải là trung bình cả 30 giây, dùng chung ProcessScanner thì chỉ được vài giây.
     private readonly ProcessMonitorSampler _sampler = new();
     private readonly Dictionary<string, SleepingApp> _asleep = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();

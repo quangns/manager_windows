@@ -45,13 +45,22 @@ public sealed class PriorityOptions
         ["chrome", "msedge", "firefox", "browser", "Zalo", "Telegram", "OneDrive", "Teams", "ms-teams"];
 }
 
+/// <param name="EcoQoS">Tiến trình đang bật EcoQoS (tự bật, hoặc do app này bật khi hạ ưu tiên).</param>
 public sealed record ProcessSnapshot(
     int Pid,
     string Name,
     PriorityLevel? Current,
     bool IsForeground,
     double CpuPercent,
-    long WorkingSetBytes);
+    long WorkingSetBytes,
+    bool EcoQoS = false)
+{
+    /// <summary>
+    /// Tiến trình đang ở chế độ nền: ưu tiên dưới Normal hoặc bật EcoQoS. Chrome, Cốc Cốc, Edge, Brave tự đặt như vậy
+    /// cho tab nền (Idle + EcoQoS) và tab nhìn thấy nhưng không dùng (Normal + EcoQoS).
+    /// </summary>
+    public bool IsBackgrounded => Current is < PriorityLevel.Normal || EcoQoS;
+}
 
 public sealed record PriorityDecision(int Pid, string Name, PriorityLevel Target, bool EcoQoS, string Reason);
 
@@ -75,29 +84,40 @@ public static class ProtectedProcesses
 /// </summary>
 public static class PriorityPolicy
 {
+    /// <param name="overloading">App nền đang làm máy quá tải/quá nóng (xem LoadRecorder): tạm hạ, kể cả khi thuộc nhóm dùng nhiều.</param>
     public static List<PriorityDecision> Decide(
         IEnumerable<ProcessSnapshot> processes,
         IReadOnlyCollection<string> topUsed,
         PriorityOptions opt,
-        bool excelHeavy)
+        bool excelHeavy,
+        IReadOnlySet<string>? overloading = null)
     {
         var result = new List<PriorityDecision>();
-        if (!opt.Enabled) return result;
+        overloading ??= new HashSet<string>();
+        if (!opt.Enabled && overloading.Count == 0) return result;
 
         var cmp = StringComparer.OrdinalIgnoreCase;
+        var all = processes as IReadOnlyCollection<ProcessSnapshot> ?? processes.ToList();
+        // Trình duyệt: chỉ tiến trình chính giữ cửa sổ, nhưng các tiến trình con cùng tên cũng đang phục vụ cửa sổ đó.
+        var inUse = new HashSet<string>(all.Where(p => p.IsForeground).Select(p => p.Name), cmp);
         var pinned = new HashSet<string>(opt.Pinned, cmp);
         var top = new HashSet<string>(topUsed.Take(Math.Max(0, opt.TopUsedCount)), cmp);
         var background = new HashSet<string>(opt.Background, cmp);
         var excelThrottle = new HashSet<string>(opt.ThrottleWhenExcelHeavy, cmp);
 
-        foreach (var p in processes)
+        foreach (var p in all)
         {
             if (ProtectedProcesses.IsProtected(p.Name) || p.Current == null) continue;
 
             PriorityLevel target;
             bool eco;
             string reason;
-            if (excelHeavy && cmp.Equals(p.Name, "EXCEL"))
+            if (overloading.Contains(p.Name) && !inUse.Contains(p.Name))
+            {
+                (target, eco, reason) = (PriorityLevel.BelowNormal, true, "overload");
+            }
+            else if (!opt.Enabled) continue; // tắt "Ưu tiên CPU" thì chỉ còn xử lý quá tải
+            else if (excelHeavy && cmp.Equals(p.Name, "EXCEL"))
             {
                 (target, eco, reason) = (opt.AllowHigh ? PriorityLevel.High : PriorityLevel.AboveNormal, false, "excel-heavy");
             }
@@ -119,6 +139,12 @@ public static class PriorityPolicy
                 (target, eco, reason) = (PriorityLevel.BelowNormal, true, "background");
             }
             else continue;
+
+            // Không bao giờ kéo lên tiến trình đang ở chế độ nền. Trình duyệt tự hạ từng tab nền xuống Idle + EcoQoS;
+            // nâng cả nhóm "chrome" lên AboveNormal (và trước đây còn tắt EcoQoS) mỗi 5 giây khiến mọi tab nền chạy
+            // hết tốc lực, chen CPU với nhau → máy bật lâu, mở nhiều tab là CPU lên 100%.
+            // Trường hợp app này đã tự hạ (Excel nặng) thì PriorityApplier trả lại mức cũ trước, lượt sau mới nâng.
+            if (target > p.Current && p.IsBackgrounded) continue;
 
             if (target > PriorityLevel.High) target = PriorityLevel.High;
             if (!opt.AllowHigh && target > PriorityLevel.AboveNormal) target = PriorityLevel.AboveNormal;

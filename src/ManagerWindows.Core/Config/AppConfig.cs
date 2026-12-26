@@ -52,6 +52,7 @@ public sealed class AppConfig
     public PriorityOptions Priority { get; set; } = new();
     public ExcelOptions Excel { get; set; } = new();
     public MonitorOptions Monitor { get; set; } = new();
+    public LoadHistoryOptions LoadHistory { get; set; } = new();
     public LeftoverOptions Leftovers { get; set; } = new();
     public HibernationOptions Hibernation { get; set; } = new();
     public BrowserTabSleepOptions TabSleep { get; set; } = new();

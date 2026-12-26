@@ -46,6 +46,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 | [Ghim cửa sổ luôn trên cùng](#ghim-cửa-sổ-luôn-trên-cùng-và-mini-monitor) | PowerToys Always on Top | ✔ | ✔ |
 | [Mini monitor CPU/GPU/RAM/ổ đĩa](#ghim-cửa-sổ-luôn-trên-cùng-và-mini-monitor) | Rainmeter, MSI Afterburner OSD | ✔ | ✔ |
 | [Theo dõi tiến trình, ngủ đông app](#theo-dõi-tiến-trình-và-ngủ-đông-app) | Task Manager, Process Lasso | ✔ | ✔ |
+| [Lịch sử tải: app nào làm máy nóng/treo](#lịch-sử-tải-app-nào-làm-máy-nóng-treo) | Reliability Monitor, Process Lasso | ✔ | ✔ |
 | [Ngủ đông tab trình duyệt](#ngủ-đông-tab-trình-duyệt-chrome-cốc-cốc-brave) | The Great Suspender, Auto Tab Discard | ✔ (hỏi quyền Admin khi lưu) | ✔ |
 | [Thống kê thời gian dùng app](#thống-kê-thời-gian-dùng-app-và-ưu-tiên-cpu) | ManicTime | ✔ (không đếm số lần mở) | ✔ |
 | [Ưu tiên CPU, tăng tốc Excel nặng](#thống-kê-thời-gian-dùng-app-và-ưu-tiên-cpu) | Process Lasso | ✔ | ✔ (cả app chạy quyền admin) |
@@ -147,6 +148,17 @@ Nhấn **`Ctrl+Alt+A`**: màn hình được đóng băng **đúng kích thướ
   - Có danh sách "không bao giờ cho ngủ": kéo tâm ngắm thả lên cửa sổ app (cửa sổ được tô khung để chọn đúng app, kể cả app Store/UWP và app đang treo).
 - **Dọn dẹp:** end task, giải phóng RAM, tìm tiến trình sót/treo, và **app đã đóng cửa sổ nhưng vẫn chạy ngầm** (vd. Chrome còn hàng chục tiến trình con giữ RAM) — báo ngay ở tab Tiến trình, bấm một nút để dừng. Có thể tick **tự dừng** app chạy ngầm lâu không hoạt động và app đã đóng mà vẫn chạy (trừ danh sách "không bao giờ cho ngủ").
 
+### Lịch sử tải: app nào làm máy nóng, treo
+
+- **Ghi mỗi 10 giây** CPU, GPU, RAM, ổ đĩa, nhiệt độ và các app dùng nhiều CPU / RAM / thread nhất. Ghi xuống đĩa ngay nên máy treo phải tắt nguồn vẫn còn số liệu. Giữ 7 ngày, chỉ lưu trên máy.
+- **Danh sách sự cố** kèm app dùng nhiều nhất ngay trước đó:
+  - CPU ≥ 90%, RAM ≥ 92%, CPU ≥ 90 °C hoặc GPU ≥ 87 °C liên tục 30 giây;
+  - một tiến trình mở từ 3.000 thread;
+  - máy bị đơ rồi tự hồi, máy tắt đột ngột (treo, màn hình xanh, mất điện).
+- **Biểu đồ:** bấm vào một thời điểm để xem app nào đang chạy nặng lúc đó. Có nút sao chép báo cáo.
+- **Tự ngăn quá tải:** khi CPU quá tải hoặc máy quá nóng, app báo ở khay và tạm hạ ưu tiên app chạy nền gây ra, hết quá tải thì trả lại. Không bao giờ tự tắt app; không đụng cửa sổ đang dùng, app đang phát âm thanh, app ghim ưu tiên và danh sách "không bao giờ cho ngủ". RAM gần đầy hoặc app rò rỉ thread thì chỉ báo để bạn tự đóng app.
+- Ngưỡng chỉnh ở mục `LoadHistory` trong `config.json`. Nhiệt độ CPU cần dịch vụ nền hoặc quyền Admin và driver PawnIO, như ở tab Sức khỏe máy.
+
 ### Ngủ đông tab trình duyệt (Chrome, Cốc Cốc, Brave)
 
 Trình duyệt mở nhiều tab là thủ phạm ngốn RAM hàng đầu. Manager Windows bật **Memory Saver** có sẵn của trình duyệt bằng chính sách Windows:
@@ -205,6 +217,12 @@ ManagerWindows\
 2. **Gỡ cài đặt:** chạy `uninstall.cmd`. Mặc định data đã chuyển sang ổ khác được đưa về lại ổ C trước khi gỡ.
    - `uninstall.cmd -KeepRelocations`: giữ nguyên các thư mục đã chuyển.
    - `uninstall.cmd -RemoveData`: xoá luôn thống kê và cấu hình.
+
+**Dung lượng và RAM:**
+- Trình cài đặt nén file chương trình bằng NTFS (`compact /exe:lzx`, cần Windows 10 trở lên), chiếm khoảng 90 MB trên ổ đĩa.
+- Bản cài đặt dùng ít hơn bản portable khoảng 60 MB RAM, vì exe portable phải tự giải nén thư viện vào RAM mỗi lần chạy.
+- Khi cửa sổ bị ẩn hoặc thu nhỏ, app dừng cập nhật giao diện. Ẩn quá 5 phút thì app bỏ hẳn cửa sổ để trả RAM, mở lại vẫn như cũ.
+- Lịch sử tải được nén và giữ 7 ngày (ước tính dưới 10 MB), log giữ 14 ngày.
 
 **Nơi lưu dữ liệu:**
 - `%LOCALAPPDATA%\ManagerWindows\`: cấu hình, thống kê, log. Đổi được trong **Cài đặt > Dữ liệu**.
@@ -334,6 +352,7 @@ App không chạy được qua junction (Outlook, OneDrive, WSL…) thì đặt 
   - app hibernation (suspend unused apps, resume on click);
   - browser tab hibernation for Chrome, Cốc Cốc and Brave (turns on the built-in Memory Saver via Windows policies);
   - CPU priority boost for your most-used apps;
+  - load history: which apps used the most CPU/RAM/threads before the PC overheated, froze or crashed, with automatic throttling of runaway background apps;
   - EcoQoS for background apps;
   - heavy Excel workbook analyzer.
 

@@ -344,6 +344,23 @@ public static class HardwareInfo
         }
     }
 
+    /// <summary>
+    /// Từ sau thời điểm này Windows có ghi nhận lần tắt máy không bình thường không (Kernel-Power 41: treo phải tắt nguồn,
+    /// màn hình xanh, mất điện). Sự kiện được ghi ở lần khởi động kế tiếp. Không đọc được nhật ký thì trả false.
+    /// </summary>
+    public static bool UnexpectedShutdownSince(DateTime utc)
+    {
+        var from = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            return Count($"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and TimeCreated[@SystemTime>'{from}']]]") > 0;
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static int Count(string xpath)
     {
         using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, xpath));

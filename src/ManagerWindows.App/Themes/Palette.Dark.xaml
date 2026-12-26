@@ -14,6 +14,7 @@
     <SolidColorBrush x:Key="AccentOn" Color="#FFFFFF" />
     <SolidColorBrush x:Key="AccentWash" Color="#12302D" />
     <SolidColorBrush x:Key="ChartBar" Color="#2A9D8F" />
+    <SolidColorBrush x:Key="ChartSecond" Color="#D9742B" />
     <SolidColorBrush x:Key="Good" Color="#4ADE80" />
     <SolidColorBrush x:Key="GoodWash" Color="#0F2A1A" />
     <SolidColorBrush x:Key="Warning" Color="#FBBF24" />

@@ -107,14 +107,25 @@ public sealed partial class PriorityViewModel : ViewModelBase
         UpdateChosenSummary();
 
         // Ghim từ tab Thống kê: cập nhật lại lựa chọn trong danh sách.
-        Host.ConfigSaved += () =>
-        {
-            foreach (var r in Apps) r.SetChoiceSilently(Host.Config.Priority.GetChoice(r.Name));
-            UpdateChosenSummary();
-        };
+        Host.ConfigSaved += OnConfigSaved;
         _timer.Tick += (_, _) => RefreshLive();
+    }
+
+    private void OnConfigSaved()
+    {
+        foreach (var r in Apps) r.SetChoiceSilently(Host.Config.Priority.GetChoice(r.Name));
+        UpdateChosenSummary();
+    }
+
+    public void Start()
+    {
+        RefreshLive();
         _timer.Start();
     }
+
+    public void Stop() => _timer.Stop();
+
+    public void Detach() => Host.ConfigSaved -= OnConfigSaved;
 
     partial void OnAppFilterChanged(string value) => AppsView.Refresh();
     partial void OnOnlyRunningChanged(bool value) => AppsView.Refresh();

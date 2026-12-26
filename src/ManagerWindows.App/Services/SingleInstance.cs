@@ -50,4 +50,25 @@ public static class Edition
     public static string Version { get; } = typeof(Edition).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     public static string Label => $"v{Version} · {Loc.Instance[IsPortable ? "Edition_Portable" : "Edition_Installed"]}";
+
+    /// <summary>
+    /// Bản một file exe bung thư viện native ra %TEMP%\.net\ManagerWindows.App\&lt;mã bản&gt;, mỗi phiên bản một thư mục và .NET không tự xoá.
+    /// Xoá thư mục của các phiên bản cũ (khoảng 15 MB mỗi bản).
+    /// </summary>
+    public static void DeleteOldExtractions()
+    {
+        try
+        {
+            var root = Path.Combine(Path.GetTempPath(), ".net", "ManagerWindows.App");
+            var current = (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Select(Path.TrimEndingDirectorySeparator)
+                .FirstOrDefault(d => string.Equals(Path.GetDirectoryName(d), root, StringComparison.OrdinalIgnoreCase));
+            if (current == null) return; // không phải bản một file, hoặc bung ở nơi khác
+            foreach (var dir in Directory.EnumerateDirectories(root))
+                if (!dir.Equals(current, StringComparison.OrdinalIgnoreCase))
+                    try { Directory.Delete(dir, recursive: true); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // bản kia đang chạy
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("cleanup", ex); }
+    }
 }

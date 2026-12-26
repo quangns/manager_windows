@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using ManagerWindows.Core.Monitoring;
-using ManagerWindows.Platform;
 
 namespace ManagerWindows.App.Services;
 
@@ -10,7 +9,6 @@ namespace ManagerWindows.App.Services;
 /// </summary>
 public sealed class BackgroundWatcher(AppHost host) : BackgroundLoop
 {
-    private readonly ProcessMonitorSampler _sampler = new();
     private readonly BackgroundAlertTracker _tracker = new();
     private readonly int _session = Process.GetCurrentProcess().SessionId;
     private readonly string _windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -21,7 +19,7 @@ public sealed class BackgroundWatcher(AppHost host) : BackgroundLoop
     {
         var opt = host.Config.Monitor;
         if (!opt.AlertsEnabled) return;
-        var groups = ProcessGrouping.Group(_sampler.Sample(), _session, _windowsDir);
+        var groups = ProcessGrouping.Group(host.Processes.Get(), _session, _windowsDir);
         foreach (var a in _tracker.Update(groups, DateTime.UtcNow, opt))
         {
             var g = groups.First(x => x.Name.Equals(a.Name, StringComparison.OrdinalIgnoreCase));

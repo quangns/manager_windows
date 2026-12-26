@@ -18,6 +18,13 @@ public static class SystemInfo
         return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
     }
 
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryUnbiasedInterruptTime(out ulong time);
+
+    /// <summary>Số giây máy đã thức từ lúc khởi động, không tính lúc ngủ/ngủ đông.</summary>
+    public static double AwakeSeconds() => QueryUnbiasedInterruptTime(out var t) ? t / 10_000_000.0 : Environment.TickCount64 / 1000.0;
+
     public static bool OnBattery() => GetSystemPowerStatus(out var s) && s.ACLineStatus == 0;
 
     public static (double FreePercent, ulong TotalBytes, ulong AvailBytes) Memory()

@@ -17,7 +17,6 @@ public sealed record ExcelStatus(bool Running, bool Heavy, string? File, long? F
 public sealed class PriorityController : BackgroundLoop
 {
     private readonly AppHost _host;
-    private readonly ProcessSampler _sampler = new();
     private readonly PriorityApplier _applier;
     private readonly HashSet<int> _elevatedFailed = new();
     private readonly Queue<double> _excelCpu = new();
@@ -46,12 +45,20 @@ public sealed class PriorityController : BackgroundLoop
     protected override void Tick(CancellationToken ct)
     {
         var opt = _host.Config.Priority;
+        if ((DateTime.UtcNow - _topUsedAt).TotalMinutes >= 30)
+        {
+            _topUsed = _host.Usage.TopApps(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, 10, new Dictionary<string, int>())
+                .Select(a => a.Name).ToList();
+            _topUsedAt = DateTime.UtcNow;
+        }
         var (fgPid, _) = SystemInfo.ForegroundProcess();
-        var snaps = _sampler.Sample(fgPid);
+        var snaps = Snapshot(fgPid, opt);
 
         var heavy = UpdateExcel(snaps);
 
-        if (!opt.Enabled)
+        // App nền đang làm máy quá tải: vẫn tạm hạ dù tính năng "Ưu tiên CPU" tắt (có công tắc riêng ở tab Lịch sử tải).
+        var overloading = _host.LoadRecorder.Overloading;
+        if (!opt.Enabled && overloading.Count == 0)
         {
             if (_wasEnabled) _applier.RestoreAll();
             _wasEnabled = false;
@@ -60,19 +67,28 @@ public sealed class PriorityController : BackgroundLoop
         }
         _wasEnabled = true;
 
-        if ((DateTime.UtcNow - _topUsedAt).TotalMinutes >= 30)
-        {
-            _topUsed = _host.Usage.TopApps(DateTime.UtcNow.AddDays(-7), DateTime.UtcNow, 10, new Dictionary<string, int>())
-                .Select(a => a.Name).ToList();
-            _topUsedAt = DateTime.UtcNow;
-        }
-
         if (_elevatedFailed.Count > 2000) _elevatedFailed.Clear(); // PID được dùng lại sau một thời gian
-        var decisions = PriorityPolicy.Decide(snaps, _topUsed, opt, heavy);
+        var decisions = PriorityPolicy.Decide(snaps, _topUsed, opt, heavy, overloading);
         _applier.Apply(decisions, snaps);
         var reasons = decisions.ToDictionary(d => d.Pid, d => d.Reason);
         Managed = _applier.Managed.Select(kv => new ManagedProcessView(kv.Key, kv.Value.Name, kv.Value.Original, kv.Value.Applied,
             reasons.GetValueOrDefault(kv.Key, ""))).ToList();
+    }
+
+    /// <summary>
+    /// Mức ưu tiên chỉ đọc cho tiến trình có thể phải đổi (phải mở từng tiến trình nên tốn CPU);
+    /// các tiến trình khác để null, <see cref="PriorityPolicy"/> tự bỏ qua.
+    /// </summary>
+    private List<ProcessSnapshot> Snapshot(int foregroundPid, PriorityOptions opt)
+    {
+        var names = new HashSet<string>(
+            [.. opt.Pinned, .. opt.Background, .. opt.ThrottleWhenExcelHeavy, .. _topUsed.Take(Math.Max(0, opt.TopUsedCount)), .. _host.LoadRecorder.Overloading, "EXCEL"],
+            StringComparer.OrdinalIgnoreCase);
+        return _host.Processes.Get().Select(p =>
+        {
+            var (level, eco) = names.Contains(p.Name) || _applier.Managed.ContainsKey(p.Pid) ? ProcessPriorityApi.Query(p.Pid) : (null, false);
+            return new ProcessSnapshot(p.Pid, p.Name, level, p.Pid == foregroundPid, p.CpuPercent, p.WorkingSetBytes, eco);
+        }).ToList();
     }
 
     private bool UpdateExcel(List<ProcessSnapshot> snaps)
@@ -114,10 +130,10 @@ public sealed class PriorityController : BackgroundLoop
     }
 
     /// <summary>Không đủ quyền (process chạy admin) thì nhờ service; lỗi một lần thì không thử lại PID đó.</summary>
-    private bool ElevatedSet(int pid, PriorityLevel level, bool eco)
+    private bool ElevatedSet(int pid, PriorityLevel level, bool eco, bool clearEco)
     {
         if (_elevatedFailed.Contains(pid) || DateTime.UtcNow < _serviceRetryAt) return false;
-        var r = _host.Service.SendAsync(IpcCommands.SetPriority, new SetPriorityRequest(pid, level, eco)).GetAwaiter().GetResult();
+        var r = _host.Service.SendAsync(IpcCommands.SetPriority, new SetPriorityRequest(pid, level, eco, clearEco)).GetAwaiter().GetResult();
         if (!r.Ok) _elevatedFailed.Add(pid);
         // Không kết nối được service (bản portable/chưa cài): 10 phút sau mới thử lại.
         if (!r.Ok && r.Error?.StartsWith("Không kết nối") == true) _serviceRetryAt = DateTime.UtcNow.AddMinutes(10);

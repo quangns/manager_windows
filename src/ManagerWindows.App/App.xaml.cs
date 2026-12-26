@@ -1,11 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using ManagerWindows.App.Services;
 using ManagerWindows.App.ViewModels;
 using ManagerWindows.App.Views;
+using ManagerWindows.Platform;
 
 namespace ManagerWindows.App;
 
@@ -30,6 +32,9 @@ public partial class App : Application
     private MainViewModel? _vm;
     private string? _pendingTab;
     private string? _pendingExcelFile;
+    /// <summary>Cửa sổ ẩn ngần này phút thì bỏ hẳn để trả RAM; mở lại sẽ dựng mới.</summary>
+    private const int IdleReleaseMinutes = 5;
+    private DispatcherTimer? _idle;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -84,6 +89,7 @@ public partial class App : Application
         ListenForShowRequests();
 
         var tab = Array.IndexOf(e.Args, "--tab");
+        _idle = new DispatcherTimer(TimeSpan.FromMinutes(IdleReleaseMinutes), DispatcherPriority.Background, (_, _) => ReleaseWhenHidden(), Dispatcher);
         if (!e.Args.Contains("--tray")) ShowMain(tab >= 0 && tab + 1 < e.Args.Length ? e.Args[tab + 1] : null);
     }
 
@@ -240,6 +246,8 @@ public partial class App : Application
         {
             _vm = new MainViewModel();
             _window = new MainWindow { DataContext = _vm };
+            _window.IsVisibleChanged += (_, _) => OnWindowShownOrHidden();
+            _window.StateChanged += (_, _) => OnWindowShownOrHidden();
         }
         _vm!.Navigate(tab ?? "dashboard");
         _window.Show();
@@ -247,14 +255,51 @@ public partial class App : Application
         _window.Activate();
     }
 
+    /// <summary>Ẩn xuống khay hoặc thu nhỏ: dừng các vòng cập nhật giao diện (quét tiến trình, GPU, nhiệt độ mỗi 2 giây).</summary>
+    private void OnWindowShownOrHidden()
+    {
+        if (_window == null || _vm == null) return;
+        if (_window.IsVisible && _window.WindowState != WindowState.Minimized) _vm.Resume();
+        else _vm.Pause();
+        // Đếm lại từ đầu mỗi lần ẩn/hiện.
+        _idle?.Stop();
+        _idle?.Start();
+    }
+
+    /// <summary>
+    /// App nằm ở khay: giải phóng cửa sổ (nếu có, và không còn việc đang chạy dở) rồi trả RAM cho Windows.
+    /// Chạy một lần cho mỗi lần ẩn; hẹn lại khi còn việc.
+    /// </summary>
+    private void ReleaseWhenHidden()
+    {
+        if (_window is { IsVisible: true } || _vm?.Busy == true || _window is { OwnedWindows.Count: > 0 }) return;
+        _idle?.Stop();
+        CloseWindow();
+        // Chờ WPF gỡ xong cây giao diện rồi mới thu gom.
+        Dispatcher.BeginInvoke(() =>
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            MemoryApi.TrimWorkingSet(Environment.ProcessId);
+        }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private void CloseWindow()
+    {
+        _vm?.Release();
+        _window?.CloseForReal();
+        if (_window != null) _window.DataContext = null;
+        _window = null;
+        _vm = null;
+    }
+
     /// <summary>Đổi ngôn ngữ: dựng lại cửa sổ và menu để mọi nhãn (kể cả ComboBox) đổi theo.</summary>
     private void RebuildWindow()
     {
         var wasVisible = _window?.IsVisible == true;
         var tab = _vm != null ? MainViewModel.Tabs[_vm.SelectedTab] : null;
-        _window?.CloseForReal();
-        _window = null;
-        _vm = null;
+        CloseWindow();
         if (_tray != null)
         {
             _tray.ContextMenu = BuildMenu();

@@ -96,6 +96,8 @@ public sealed partial class HealthViewModel : ViewModelBase
         if (!_loaded) _ = RefreshCommand.ExecuteAsync(null);
     }
 
+    public void Detach() => _gpuMeter.Dispose();
+
     public void Stop()
     {
         _timer.Stop();

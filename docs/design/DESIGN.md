@@ -29,6 +29,7 @@ Chỉ có một màu nhấn duy nhất (Pine Teal, độ bão hoà < 80%), khôn
 - **Pine Teal** (#0F766E): màu nhấn duy nhất. Dùng làm nền nút chính (chữ trắng 5.5:1) và cho chữ liên kết, mục menu đang chọn, viền focus
 - **Pine Wash** (#E6F2F1): nền mục menu đang chọn, nền huy hiệu "đã xem"
 - **Chart Teal** (#118F80): cột biểu đồ (đã qua validator: độ sáng, độ bão hoà, tương phản ≥ 3:1 trên #FFFFFF)
+- **Chart Orange** (#D9691E; dark #D9742B): đường thứ hai trong biểu đồ hai chuỗi (đã qua validator cùng Chart Teal, cả mù màu); luôn có chú giải chữ, không dùng làm màu trạng thái
 
 ### Dark
 - **Canvas Night** (#09090B): nền cửa sổ (không dùng đen tuyền #000000)

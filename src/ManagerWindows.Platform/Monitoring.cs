@@ -159,7 +159,7 @@ public sealed class ProcessMonitorSampler
                 _last[pid] = (info.CreateTime, cpuTime, now, path, ioBytes);
                 seen.Add(pid);
                 result.Add(new ProcessSample(pid, name, path, (int)info.SessionId, windows.Contains(pid), cpu,
-                    (long)(ulong)info.WorkingSetSize, io));
+                    (long)(ulong)info.WorkingSetSize, io, (int)info.NumberOfThreads));
             }
             if (info.NextEntryOffset == 0) break;
             offset += (int)info.NextEntryOffset;

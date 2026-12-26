@@ -126,6 +126,29 @@ public class PriorityTests
     }
 
     [Fact]
+    public void Never_boosts_processes_the_app_put_in_background_itself()
+    {
+        // Chrome/Cốc Cốc/Edge tự hạ tab nền xuống Idle (+EcoQoS), tab nhìn thấy nhưng không dùng ở Normal+EcoQoS.
+        // Nâng chúng lên AboveNormal là phá cơ chế tiết kiệm CPU của trình duyệt: mọi tab nền chạy hết tốc lực.
+        var opt = new PriorityOptions { TopUsedCount = 1, Pinned = ["Zalo"] };
+        ProcessSnapshot Tab(int pid, PriorityLevel cur, bool eco) => new(pid, "chrome", cur, false, 0, 0, eco);
+        var d = PriorityPolicy.Decide(
+            [Tab(1, PriorityLevel.Normal, false), Tab(2, PriorityLevel.Idle, true), Tab(3, PriorityLevel.Normal, true),
+             Tab(4, PriorityLevel.BelowNormal, false), new(5, "Zalo", PriorityLevel.Idle, false, 0, 0)],
+            ["chrome"], opt, false);
+
+        Assert.Equal([1], d.Where(x => x.Name == "chrome").Select(x => x.Pid));
+        Assert.DoesNotContain(d, x => x.Name == "Zalo"); // ghim cũng không kéo tiến trình tự hạ lên
+    }
+
+    [Fact]
+    public void Boost_does_not_touch_ecoqos()
+    {
+        var d = PriorityPolicy.Decide([P("chrome")], ["chrome"], new PriorityOptions { TopUsedCount = 1 }, false);
+        Assert.False(d.Single().EcoQoS);
+    }
+
+    [Fact]
     public void Disabled_policy_does_nothing()
     {
         Assert.Empty(PriorityPolicy.Decide([P("EXCEL")], ["EXCEL"], new PriorityOptions { Enabled = false }, true));

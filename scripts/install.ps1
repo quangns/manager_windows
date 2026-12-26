@@ -38,6 +38,11 @@ foreach ($f in 'ManagerWindows.App.exe', 'uninstall.cmd', 'Huong-dan-su-dung.txt
 }
 Get-ChildItem -Path (Join-Path $Src 'lib') -Exclude 'install.ps1' | Copy-Item -Destination (Join-Path $Dest 'lib') -Recurse -Force
 
+# Nén bằng NTFS (Windows 10+): giảm dung lượng trên đĩa, app chạy bình thường và không tốn thêm RAM.
+# Phải làm trước khi mở dịch vụ/app (file đang chạy không nén được). Ổ không hỗ trợ thì bỏ qua.
+Write-Host 'Đang nén file chương trình cho gọn ổ đĩa...'
+& compact.exe /c /a /i /q "/s:$Dest" /exe:lzx | Out-Null
+
 $exe = Join-Path $Dest 'lib\ManagerWindows.Service.exe'
 if ($svc) {
     # Đã cài bản cũ: trỏ dịch vụ sang vị trí mới trong lib\.

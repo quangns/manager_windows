@@ -133,6 +133,11 @@ public sealed partial class ToolsViewModel : ViewModelBase
         RefreshWindows();
     }
 
+    public void Detach()
+    {
+        if (Tools != null) Tools.StateChanged -= OnToolsChanged;
+    }
+
     private void OnToolsChanged()
     {
         _loading = true;
