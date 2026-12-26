@@ -1,0 +1,159 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Badge, Btn, Card, CardTitle, Check, Combo, Crosshair, DataTable, Field, Header, Muted, Notice, Num, Scroller, SettingRow, StatusBar, Table, TextArea, Txt } from "widgets.slint";
+
+export struct BrowserRow { name: string, on: bool, installed: bool, state: string, tone: int, ram: string }
+
+export global Hib {
+    in-out property <bool> enabled;
+    in-out property <string> idle;
+    in-out property <bool> only-minimized;
+    in-out property <string> min-ram;
+    in-out property <bool> tabs-enabled;
+    in property <[string]> tabs-levels;
+    in-out property <int> tabs-level;
+    in-out property <string> tabs-exceptions;
+    in property <string> tabs-note;
+    in property <[BrowserRow]> browsers;
+    in property <Table> excluded;
+    in property <int> excluded-count;
+    in-out property <string> name;
+    in property <string> picker;
+    in-out property <bool> picking;
+    // Tăng lên để đưa con trỏ nhập vào ô tên app.
+    in-out property <int> focus-name;
+    in property <Table> sleeping;
+    in property <int> sleeping-count;
+    in property <string> sleeping-summary;
+    in property <Table> watch;
+    in property <int> watch-count;
+    callback save;
+    callback wake-all;
+    callback wake(int);
+    callback browser(int, bool);
+    callback pick;
+    callback add;
+    callback remove(int);
+    // 0 cho ngủ ngay, 1 không bao giờ ngủ
+    callback act(int, int);
+}
+
+component Caption inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <string> side;
+    padding-top: 8px;
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 12px;
+        CardTitle { text: root.title; horizontal-stretch: 1; }
+        Muted { text: root.side; wrap: no-wrap; vertical-alignment: center; }
+    }
+    if root.note != "": Muted { text: root.note; }
+}
+
+export component HibernationPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Hibernation");
+        subtitle: Tr.s("Hib_Subtitle");
+        Btn { text: Tr.s("Hib_WakeAll"); clicked => { Hib.wake-all(); } }
+        Btn { kind: primary; text: Tr.s("Btn_Save"); enabled: !App.states[9].busy; clicked => { Hib.save(); } }
+    }
+    Scroller {
+        Notice { icon: Icons.info; tone: 5; text: Tr.s("Hib_Explain"); }
+        Card {
+            pad: 0px;
+            VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                SettingRow { title: Tr.s("Hib_Enabled"); desc: Tr.s("Hib_EnabledDesc"); Check { checked: Hib.enabled; toggled(v) => { Hib.enabled = v; } } }
+                SettingRow { title: Tr.s("Hib_IdleMinutes"); Field { width: 72px; mono: true; text <=> Hib.idle; } }
+                SettingRow { title: Tr.s("Hib_OnlyMinimized"); desc: Tr.s("Hib_OnlyMinimizedDesc"); Check { checked: Hib.only-minimized; toggled(v) => { Hib.only-minimized = v; } } }
+                SettingRow { title: Tr.s("Hib_MinRam"); line: false; Field { width: 72px; mono: true; text <=> Hib.min-ram; } }
+            }
+        }
+
+        Caption { title: Tr.s("TabSleep_Title"); note: Tr.s("TabSleep_Desc"); }
+        Card {
+            pad: 0px;
+            VerticalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                SettingRow { title: Tr.s("TabSleep_Enabled"); desc: Tr.s("TabSleep_EnabledDesc"); Check { checked: Hib.tabs-enabled; toggled(v) => { Hib.tabs-enabled = v; } } }
+                SettingRow { title: Tr.s("TabSleep_Savings"); desc: Tr.s("TabSleep_SavingsDesc"); Combo { width: 150px; options: Hib.tabs-levels; index: Hib.tabs-level; selected(i) => { Hib.tabs-level = i; } } }
+                SettingRow {
+                    title: Tr.s("TabSleep_Browsers");
+                    VerticalLayout {
+                        spacing: 8px;
+                        for b[i] in Hib.browsers: HorizontalLayout {
+                            spacing: 12px;
+                            HorizontalLayout { width: 150px; alignment: start; Check { text: b.name; checked: b.on; enabled: b.installed; toggled(v) => { Hib.browser(i, v); } } }
+                            HorizontalLayout { width: 170px; alignment: start; Badge { text: b.state; tone: b.tone; } }
+                            Num { width: 76px; text: b.ram; color: Theme.muted; horizontal-alignment: right; }
+                        }
+                    }
+                }
+                SettingRow {
+                    title: Tr.s("TabSleep_Exceptions");
+                    desc: Tr.s("TabSleep_ExceptionsDesc");
+                    line: false;
+                    TextArea { width: 300px; height: 96px; mono: true; text <=> Hib.tabs-exceptions; }
+                }
+            }
+        }
+        Muted { text: Tr.s("TabSleep_Note"); font-size: 12px; }
+        if Hib.tabs-note != "": Txt { text: Hib.tabs-note; color: Theme.accent; wrap: word-wrap; }
+
+        Caption { title: Tr.s("Hib_ExcludedLabel"); note: Tr.s("Hib_ExcludedDesc"); side: Hib.excluded-count; }
+        Card {
+            pad: 14px;
+            HorizontalLayout {
+                spacing: 14px;
+                Crosshair { active: Hib.picking; tip: Tr.s("Hib_PickerTip"); grabbed => { Hib.pick(); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    alignment: center;
+                    spacing: 2px;
+                    Txt { text: Tr.s("Hib_PickerTitle"); font-weight: 500; wrap: word-wrap; }
+                    Muted { text: Hib.picker; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        name := Field { width: 190px; mono: true; placeholder: Tr.s("Hib_ProcessName"); font-size: 12.5px; text <=> Hib.name; accepted => { Hib.add(); } }
+                        Btn { kind: primary; text: Tr.s("Hib_AddByName"); tip: Tr.s("Hib_AddByNameHint"); clicked => { Hib.add(); } }
+                    }
+                }
+            }
+        }
+        property <int> focus-request: Hib.focus-name;
+        changed focus-request => { name.focus(); }
+        Card {
+            pad: 1px;
+            height: 38px + 36px * max(3, min(10, Hib.excluded-count));
+            DataTable { data: Hib.excluded; action(r, c, k) => { Hib.remove(r); } }
+        }
+
+        Caption { title: Tr.s("Hib_Sleeping"); side: Hib.sleeping-count > 0 ? Hib.sleeping-summary : ""; }
+        Card {
+            pad: Hib.sleeping-count > 0 ? 1px : 16px;
+            if Hib.sleeping-count == 0: Muted { text: Tr.s("Hib_NoneSleeping"); }
+            if Hib.sleeping-count > 0: Rectangle {
+                height: 36px + 36px * min(7, max(3, Hib.sleeping-count));
+                DataTable { data: Hib.sleeping; action(r, c, k) => { Hib.wake(r); } }
+            }
+        }
+
+        Caption { title: Tr.s("Hib_Watch"); note: Tr.s("Hib_WatchDesc"); }
+        Card {
+            pad: 1px;
+            height: 38px + 36px * max(3, min(10, Hib.watch-count));
+            DataTable { data: Hib.watch; empty: Tr.s("Hib_WatchOff"); action(r, c, k) => { Hib.act(r, k); } }
+        }
+    }
+    StatusBar { state: App.states[9]; }
+}

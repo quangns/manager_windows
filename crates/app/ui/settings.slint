@@ -1,0 +1,81 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { App } from "app.slint";
+import { Btn, Card, CardTitle, Check, Combo, Field, Header, Hover, Muted, Num, Scroller, SettingRow, StatusBar, Txt } from "widgets.slint";
+
+export global Setup {
+    in property <[string]> languages;
+    in-out property <int> language;
+    in property <[string]> themes;
+    in-out property <int> theme;
+    in-out property <bool> autostart;
+    in-out property <bool> usage;
+    in-out property <string> retention;
+    in-out property <string> backup-keep;
+    in property <string> data-dir;
+    in property <string> default-dir;
+    in property <bool> custom-dir;
+    callback save;
+    callback open-data;
+    callback change-data;
+    callback reset-data;
+    callback open-link(string);
+}
+
+export component SettingsPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Settings");
+        subtitle: Tr.s("Set_Subtitle");
+        Btn { kind: primary; text: Tr.s("Btn_Save"); clicked => { Setup.save(); } }
+    }
+    Scroller {
+        Card {
+            CardTitle { text: Tr.s("Set_Appearance"); }
+            SettingRow { title: Tr.s("Set_Language"); Combo { width: 180px; options: Setup.languages; index: Setup.language; selected(i) => { Setup.language = i; } } }
+            SettingRow { title: Tr.s("Set_Theme"); desc: Tr.s("Set_ThemeDesc"); line: false; Combo { width: 180px; options: Setup.themes; index: Setup.theme; selected(i) => { Setup.theme = i; } } }
+        }
+        Card {
+            CardTitle { text: Tr.s("Set_Behaviour"); }
+            SettingRow { title: Tr.s("Set_StartWithWindows"); Check { checked: Setup.autostart; toggled(v) => { Setup.autostart = v; } } }
+            SettingRow { title: Tr.s("Set_UsageEnabled"); Check { checked: Setup.usage; toggled(v) => { Setup.usage = v; } } }
+            SettingRow { title: Tr.s("Set_Retention"); Field { width: 72px; mono: true; text <=> Setup.retention; } }
+            SettingRow { title: Tr.s("Set_BackupKeep"); line: false; Field { width: 72px; mono: true; text <=> Setup.backup-keep; } }
+        }
+        Card {
+            gap: 10px;
+            CardTitle { text: Tr.s("Set_Data"); }
+            Muted { text: Tr.s("Set_Privacy"); }
+            Txt { text: Tr.s("Data_Location"); font-weight: 500; }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    Num { width: 100%; height: 100%; text: Setup.data-dir; font-size: 12px; overflow: elide; }
+                    Hover { tip: Setup.data-dir; }
+                }
+                Btn { text: Tr.s("Set_OpenData"); clicked => { Setup.open-data(); } }
+                if Setup.custom-dir: Btn { text: Tr.s("Data_Reset"); tip: Setup.default-dir; enabled: !App.states[12].busy; clicked => { Setup.reset-data(); } }
+                Btn { kind: primary; text: Tr.s("Data_Change"); enabled: !App.states[12].busy; clicked => { Setup.change-data(); } }
+            }
+            Muted { text: Tr.s("Data_ChangeHint"); font-size: 12px; }
+        }
+        Card {
+            gap: 10px;
+            CardTitle { text: Tr.s("Set_About"); }
+            HorizontalLayout {
+                spacing: 24px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 8px;
+                    Txt { text: "Manager Windows " + App.edition; }
+                    Muted { text: Tr.s("Set_Licenses"); }
+                    HorizontalLayout { alignment: start; Btn { kind: link; text: "github.com/quangns/manager_windows"; clicked => { Setup.open-link("https://github.com/quangns/manager_windows"); } } }
+                }
+                // Giấy phép miễn phí của Slint yêu cầu hiện biểu trưng này.
+                AboutSlint { width: 180px; height: 110px; }
+            }
+        }
+    }
+    StatusBar { state: App.states[12]; }
+}

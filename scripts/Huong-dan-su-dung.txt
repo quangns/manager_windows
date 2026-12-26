@@ -4,9 +4,9 @@ MANAGER WINDOWS — BẢN PORTABLE (không cần cài đặt)
 CÁCH CHẠY
   1. Chép file ManagerWindows.App.exe vào chỗ bất kỳ, ví dụ D:\Tools\ManagerWindows\.
      Không cần quyền admin. Nên để exe trong một thư mục riêng vì app sẽ tạo thư mục "data" cạnh nó.
-  2. Nhấp đúp ManagerWindows.App.exe. Lần chạy đầu có thể mất vài giây (app giải nén thư viện vào thư mục tạm).
+  2. Nhấp đúp ManagerWindows.App.exe.
   3. Biểu tượng Manager Windows nằm ở khay hệ thống (góc phải thanh taskbar). Bấm vào để mở cửa sổ.
-     Góc trên bên trái cửa sổ hiện phiên bản, ví dụ "v0.3.1 · Bản portable".
+     Góc trên bên trái cửa sổ hiện phiên bản, ví dụ "v1.0.0 · Bản portable".
   4. Muốn tự chạy khi đăng nhập Windows: Cài đặt > "Tự chạy khi đăng nhập Windows".
 
 Windows SmartScreen có thể cảnh báo vì file chưa ký số: bấm "More info" > "Run anyway".
@@ -47,7 +47,7 @@ TUỲ CHỈNH LUẬT DỌN RÁC (nâng cao)
 MANAGER WINDOWS — PORTABLE EDITION (no installation)
 ====================================================
   1. Copy ManagerWindows.App.exe anywhere (ideally its own folder; a "data" folder is created next to it).
-  2. Double-click it. The first start may take a few seconds while libraries are unpacked to a temp folder.
+  2. Double-click it.
   3. The icon lives in the system tray. Settings > "Start when signing in to Windows" to autostart.
   - Data (settings, stats, logs) is stored in the "data" folder next to the exe.
   - Update: exit the app from the tray, then overwrite the exe. The "data" folder is kept.

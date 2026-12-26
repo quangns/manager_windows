@@ -1,0 +1,42 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Bản portable: lưu mọi thứ cạnh exe, không tự chạy cùng Windows khi chưa được bật.
+portable = []
+
+[[bin]]
+name = "mw-app"
+path = "src/main.rs"
+
+[dependencies]
+mw-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+mw-win.workspace = true
+# Chỉ vẽ bằng phần mềm: không nạp driver đồ hoạ, nhẹ RAM và chạy được trên mọi máy.
+raw-window-handle = "0.6"
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software", "raw-window-handle-06"] }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = { version = "0.1", default-features = false }

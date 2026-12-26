@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/quangns/manager_windows?label=phi%C3%AAn%20b%E1%BA%A3n)](https://github.com/quangns/manager_windows/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/quangns/manager_windows/total?label=l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i)](https://github.com/quangns/manager_windows/releases)
 ![Windows 10/11 x64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?logo=windows)
-![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)
+![Rust](https://img.shields.io/badge/Rust-Slint-B7410E?logo=rust)
 
 **Manager Windows** là phần mềm miễn phí, chạy nền trên Windows 10/11, gom vào một app những việc thường phải dùng nhiều công cụ riêng:
 
@@ -183,7 +183,7 @@ Bản cài đặt nhờ dịch vụ nền ghi chính sách; bản portable hỏi
 
 ## Tải về và cài đặt
 
-Tải ở mục **[Releases](https://github.com/quangns/manager_windows/releases/latest)**. Cả hai bản đã kèm .NET runtime, không cần cài thêm gì.
+Tải ở mục **[Releases](https://github.com/quangns/manager_windows/releases/latest)**. Mỗi bản khoảng 9 MB, không cần cài thêm gì.
 
 | Bản | File | Dùng khi |
 |---|---|---|
@@ -195,7 +195,7 @@ Kiểm tra file tải về bằng `SHA256SUMS.txt` đi kèm.
 ### Bản portable
 
 1. Chép `ManagerWindows.App.exe` vào một thư mục riêng, ví dụ `D:\Tools\ManagerWindows\`.
-2. Chạy file exe. Lần đầu mất vài giây để giải nén thư viện. Biểu tượng app nằm ở khay hệ thống.
+2. Chạy file exe. Biểu tượng app nằm ở khay hệ thống.
 3. Dữ liệu nằm trong thư mục `data` cạnh file exe. App mặc định không tự chạy cùng Windows; bật trong Cài đặt nếu cần.
 
 Bản portable không dọn được `C:\Windows\Temp`, cache Windows Update và không đếm được số lần mở app, vì các việc này cần dịch vụ nền. Nếu đã chuyển data app sang ổ khác, hãy bấm **Hoàn tác** trước khi xoá thư mục portable.
@@ -208,7 +208,7 @@ ManagerWindows\
   install.cmd                cài đặt / cập nhật (hỏi quyền admin)
   uninstall.cmd              gỡ cài đặt
   Huong-dan-su-dung.txt      hướng dẫn
-  lib\                       dịch vụ nền, thư viện, luật dọn rác, script cài/gỡ
+  lib\                       dịch vụ nền, luật dọn rác, script cài/gỡ
 ```
 
 1. **Cài đặt / cập nhật:** giải nén cả thư mục rồi chạy `install.cmd`.
@@ -219,9 +219,8 @@ ManagerWindows\
    - `uninstall.cmd -RemoveData`: xoá luôn thống kê và cấu hình.
 
 **Dung lượng và RAM:**
-- Trình cài đặt nén file chương trình bằng NTFS (`compact /exe:lzx`, cần Windows 10 trở lên), chiếm khoảng 90 MB trên ổ đĩa.
-- Bản cài đặt dùng ít hơn bản portable khoảng 60 MB RAM, vì exe portable phải tự giải nén thư viện vào RAM mỗi lần chạy.
-- Khi cửa sổ bị ẩn hoặc thu nhỏ, app dừng cập nhật giao diện. Ẩn quá 5 phút thì app bỏ hẳn cửa sổ để trả RAM, mở lại vẫn như cũ.
+- App viết bằng Rust, không cần cài thêm nền tảng nào. File chương trình khoảng 20 MB, trình cài đặt nén thêm bằng NTFS (`compact /exe:lzx`).
+- Phần chạy ngầm ở khay và cửa sổ là hai tiến trình riêng: đóng cửa sổ thì tiến trình giao diện thoát hẳn và trả lại toàn bộ RAM của nó.
 - Lịch sử tải được nén và giữ 7 ngày (ước tính dưới 10 MB), log giữ 14 ngày.
 
 **Nơi lưu dữ liệu:**
@@ -276,36 +275,40 @@ App bị tạm dừng chứ không bị tắt, nên không mất dữ liệu đa
 ### Kiến trúc
 
 ```
-ManagerWindows.App (WPF, khay hệ thống, quyền người dùng)
- ├─ dọn rác phần của user, chuyển data AppData (junction), theo dõi cửa sổ đang dùng
- ├─ ưu tiên process, phân tích Excel, chụp màn hình
- └─ named pipe ──► ManagerWindows.Service (Windows Service, quyền SYSTEM)
+ManagerWindows.App.exe (Rust, quyền người dùng)
+ ├─ phần chạy ngầm ở khay: Win32 thuần, không nạp giao diện
+ │   ├─ dọn rác phần của user, theo dõi cửa sổ đang dùng, lịch sử tải, ngủ đông, ưu tiên process
+ │   └─ phím tắt, chụp màn hình, mini monitor, thông báo
+ ├─ cửa sổ (cùng exe, chạy với --ui): giao diện Slint, chỉ sống khi cửa sổ đang mở
+ └─ named pipe ──► ManagerWindows.Service.exe (Windows Service, quyền SYSTEM)
                     ├─ dọn rác hệ thống theo lịch (Windows\Temp, SoftwareDistribution, WER…)
                     ├─ đếm số lần mở app (WMI Win32_ProcessStartTrace)
+                    ├─ đọc SMART ổ cứng và nhiệt độ CPU
                     └─ đặt ưu tiên cho process chạy quyền admin
 ```
 
-| Project | Nội dung |
+| Thư mục | Nội dung |
 |---|---|
-| `src/ManagerWindows.Core` | Logic thuần, test được trên Linux: luật dọn, quét gợi ý, file trùng, chuyển data, thống kê, ưu tiên, phân tích xlsx, hình học vùng chụp |
-| `src/ManagerWindows.Platform` | Win32 API: junction, Thùng rác, SetPriorityClass/EcoQoS, chụp màn hình GDI, chính sách trình duyệt |
-| `src/ManagerWindows.Storage` | SQLite: lịch sử dọn, các lần chuyển data, phiên sử dụng |
-| `src/ManagerWindows.Ipc` | Lệnh và client named pipe |
-| `src/ManagerWindows.Service` | Windows Service |
-| `src/ManagerWindows.App` | Giao diện WPF và các tác vụ chạy nền |
+| `crates/mw-core` | Logic thuần, test được trên Linux: luật dọn, quét gợi ý, file trùng, chuyển data, thống kê (SQLite), ưu tiên, phân tích xlsx, cấu hình, bản dịch |
+| `crates/mw-win` | Gọi Windows API: junction, Thùng rác, process, EcoQoS, cảm biến, WMI, named pipe, chụp màn hình, chính sách trình duyệt |
+| `crates/service` | Dịch vụ nền |
+| `crates/app` | `src/agent`: phần chạy ngầm; `src/ui` và `ui/*.slint`: cửa sổ |
+| `lang/` | Chuỗi tiếng Việt và tiếng Anh |
 | `rules/` | Luật dọn rác và hồ sơ thư mục data từng app (sửa được, không cần build lại) |
 
 ### Build và test
 
-Cần .NET 10 SDK. Code build và test được trên Linux (`EnableWindowsTargeting`), nhưng app chỉ chạy trên Windows.
+Build trên Linux cho Windows. Cần [Rust](https://rustup.rs) và MinGW-w64 (`apt install gcc-mingw-w64-x86-64`).
 
 ```bash
-dotnet test tests/ManagerWindows.Core.Tests   # Core + Storage + IPC
-./scripts/build-release.sh                    # → dist/: bản cài đặt, bản portable, SHA256SUMS.txt
+cargo test -p mw-core          # logic, chạy trên Linux
+./scripts/build-release.sh     # → dist/: bản cài đặt, bản portable, SHA256SUMS.txt
 ```
 
-- **Giao diện:** theo hệ thống thiết kế trong [`docs/design/DESIGN.md`](docs/design/DESIGN.md). Font nhúng Be Vietnam Pro và JetBrains Mono (giấy phép OFL).
-- **CI:** mẫu chạy trên máy Windows nằm ở `docs/ci/windows-build.yml`.
+- **Trên Windows:** `cargo test -p mw-win` thử junction, Thùng rác, ngủ đông, ưu tiên… trên máy thật; `cargo run -p app` để chạy app.
+- **CI:** mỗi pull request được đóng gói, rồi cài và chạy thử trên máy Windows của GitHub (`scripts/windows-smoke.ps1`). Ảnh chụp từng tab nằm trong mục Artifacts của lần chạy.
+- **Phát hành:** tăng `version` trong `Cargo.toml`, merge vào `main`, rồi chạy Actions > "Phát hành".
+- **Giao diện:** theo hệ thống thiết kế trong [`docs/design/DESIGN.md`](docs/design/DESIGN.md), viết bằng [Slint](https://slint.dev). Font nhúng Be Vietnam Pro và JetBrains Mono (giấy phép OFL).
 
 ### Thêm app vào danh sách chuyển data
 
@@ -330,6 +333,7 @@ App không chạy được qua junction (Outlook, OneDrive, WSL…) thì đặt 
   - File Excel mở từ SharePoint/OneDrive dạng URL không phân tích được.
   - File `.xls`/`.xlsb` chỉ có gợi ý chung.
 - **Chuyển data:** junction chỉ hoạt động trên ổ NTFS gắn trong máy.
+- **Nhiệt độ CPU:** đọc được trên Intel Core và AMD Ryzen. CPU khác dùng số ước lượng của Windows (ACPI) nếu có.
 - **Chụp màn hình:** dựa vào API Windows. Hãy báo lỗi ở mục [Issues](https://github.com/quangns/manager_windows/issues) nếu gặp vấn đề trên máy của bạn.
 
 ## English summary

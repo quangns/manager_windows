@@ -1,7 +1,7 @@
 # Design System: Manager Windows
 
 > Tạo theo skill `taste-design` của bộ [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills),
-> điều chỉnh cho ứng dụng desktop Windows (WPF). File này là nguồn chuẩn duy nhất cho giao diện app.
+> điều chỉnh cho ứng dụng desktop Windows (Rust + Slint). File này là nguồn chuẩn duy nhất cho giao diện app.
 > Khi dùng Google Stitch, dán file này vào phần design system của project; prompt từng màn nằm ở `stitch-prompts.md`.
 
 ## 1. Visual Theme & Atmosphere
@@ -71,7 +71,7 @@ Chỉ có một màu nhấn duy nhất (Pine Teal, độ bão hoà < 80%), khôn
 
 * **Sidebar điều hướng:**
   - Rộng 232px, nền Surface, viền phải 1px Border.
-  - Mỗi mục gồm biểu tượng (Segoe Fluent Icons) và nhãn, cao 40px, bo góc 8px.
+  - Mỗi mục gồm biểu tượng (Fluent, trong `crates/app/ui/icons.slint`) và nhãn, cao 40px, bo góc 8px.
   - Mục đang chọn: nền Pine Wash, chữ và biểu tượng Pine Teal, có vạch nhấn 3px ở mép trái.
   - Chân sidebar có "viên thuốc" trạng thái dịch vụ nền (chấm tròn + chữ).
 * **Thanh đầu trang:** tiêu đề trang + một dòng mô tả bằng chữ Muted bên trái, nút hành động bên phải. Tối đa một nút chính màu nhấn; các nút còn lại là nút phụ.
@@ -81,16 +81,16 @@ Chỉ có một màu nhấn duy nhất (Pine Teal, độ bão hoà < 80%), khôn
   - Nút dạng liên kết trong bảng chỉ có chữ màu nhấn, gạch chân khi hover.
 * **Thẻ:**
   - Bo góc 12px, nền Surface, viền 1px Border, đệm trong 20px.
-  - Không đổ bóng: phân tầng chỉ bằng viền và nền, vì bóng (DropShadowEffect) làm WPF vẽ lại cả bảng dài khi cuộn, tốn CPU.
+  - Không đổ bóng: phân tầng chỉ bằng viền và nền, vì bóng làm app phải vẽ lại cả bảng dài khi cuộn, tốn CPU.
   - Chỉ dùng thẻ khi cần nhóm thông tin; nội dung bảng dài thì đặt trong một thẻ duy nhất, không lồng thẻ.
 * **Thẻ chỉ số:** nhãn nhỏ 12/500 màu Muted ở trên, số JetBrains Mono 28px ở dưới, một dòng ngữ cảnh nhỏ cuối thẻ (vd. "lần cuối 03/11 14:20"). Không bày số giả; chưa có dữ liệu thì ghi "Chưa có dữ liệu".
 * **Thanh dung lượng:** cao 8px, bo tròn hai đầu, rãnh Raised Surface, phần đã dùng màu Pine Teal; chuyển Amber khi trống < 15%, Signal Red khi < 10%.
-* **Bảng (DataGrid):**
+* **Bảng (`DataTable`):**
   - Không kẻ dọc, chỉ kẻ ngang 1px Border. Hàng cao 36px.
   - Tiêu đề cột 12/500 màu Muted, viền dưới 1px. Hàng hover nền Raised Surface, hàng chọn nền Pine Wash, chữ luôn là Ink. Bảng nằm trong một thẻ, nền trong suốt.
   - Cột số căn phải bằng JetBrains Mono.
-* **Màu chữ ở chế độ tối:** theme mặc định của WPF (Aero2) gán cứng màu chữ cho một số điều khiển (`TabItem` = Black, `Hyperlink` = Red, `DatePicker`, `Slider`, `Menu`), và giá trị đó thắng màu thừa hưởng. Style của app phải tự đặt `Foreground` bằng `DynamicResource` cho các điều khiển này (nội dung mọi trang là con của `TabItem`). Không gán màu chữ cứng hay `StaticResource` trong XAML. Test `ThemeXamlTests` kiểm tra các quy tắc này.
-* **Ô nhập, hộp chọn, ô tick, bảng, thanh cuộn, tooltip, menu khay:** tự vẽ bằng bảng màu của app (Themes/StandardControls.xaml), không dựa vào theme Fluent/Aero của Windows. Lý do: trên một số máy theme Fluent không được áp dụng, điều khiển rơi về nền sáng chữ đen giữa giao diện tối.
+* **Màu:** mọi màu lấy từ `Theme` (`crates/app/ui/theme.slint`), có sẵn hai bộ sáng và tối. Không viết mã màu trong trang; chữ luôn tự đặt màu, không để màu mặc định.
+* **Ô nhập, hộp chọn, ô tick, bảng, thanh cuộn, tooltip, menu khay:** tự vẽ bằng bảng màu của app (`crates/app/ui/widgets.slint`), không dùng widget có sẵn của Slint hay Windows để hai chế độ sáng/tối luôn khớp nhau.
   - Ô nhập: bo góc 6px, viền Border, focus viền màu nhấn.
   - Ô tick: 18px, khi tick có nền Pine Teal Fill và dấu tick trắng.
   - Thanh cuộn: mảnh 10px.
@@ -121,7 +121,7 @@ Chỉ có một màu nhấn duy nhất (Pine Teal, độ bão hoà < 80%), khôn
 
 ## 7. Anti-Patterns (Banned)
 
-- Không emoji ở bất kỳ đâu trong giao diện (kể cả dấu ✓ ●: dùng biểu tượng Segoe Fluent Icons).
+- Không emoji ở bất kỳ đâu trong giao diện (kể cả dấu ✓ ●: dùng biểu tượng Fluent trong `icons.slint`).
 - Không dùng font Inter, font serif, đen tuyền #000000.
 - Không quầng sáng neon, không gradient trên chữ, không độ bão hoà quá cao, không màu tím/xanh neon kiểu AI.
 - Không hàng 3 thẻ bằng nhau, không chồng lớp phần tử.

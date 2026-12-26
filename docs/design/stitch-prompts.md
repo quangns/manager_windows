@@ -5,7 +5,7 @@ Cách dùng:
 - **Trên web:** tạo project trên [stitch.withgoogle.com](https://stitch.withgoogle.com) (chế độ Web, khung Desktop 1280×800), dán khối "DESIGN SYSTEM" bên dưới vào phần design system của project, rồi dán prompt từng màn.
 - **Qua agent:** có Stitch MCP + API key thì gọi skill `stitch-generate-design` với các prompt này.
 
-Ảnh/HTML Stitch sinh ra chỉ dùng làm bản vẽ tham chiếu. Giao diện thật là WPF, dựng tay theo `DESIGN.md`.
+Ảnh/HTML Stitch sinh ra chỉ dùng làm bản vẽ tham chiếu. Giao diện thật viết bằng Slint (`crates/app/ui`), dựng tay theo `DESIGN.md`.
 
 ---
 

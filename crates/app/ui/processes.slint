@@ -1,0 +1,234 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App, Note } from "app.slint";
+import { BigNumber, Btn, Body, Card, CardTitle, Check, Combo, DataTable, Empty, Field, Header, Hover, Ico, Line, Meter, Modal, Muted, Overline, SettingRow, StatusBar, Table, TabState, TextArea, Txt } from "widgets.slint";
+
+export global Proc {
+    in property <float> cpu;
+    in property <float> ram;
+    in property <string> ram-text;
+    in property <float> disk;
+    in property <string> disk-text;
+    in property <string> count;
+    in property <string> background;
+    in property <string> closed;
+    in property <[Note]> lag;
+    in property <[string]> kinds;
+    in-out property <int> kind;
+    in-out property <string> search;
+    in property <Table> apps;
+    callback free-memory;
+    callback leftovers;
+    callback stop-closed;
+    callback filter;
+    callback sort(int);
+    // 0 khởi động lại, 1 trả RAM, 2 đóng, 3 mở thư mục, 4 không báo, 5 không ngủ đông
+    callback act(int, int);
+
+    in-out property <bool> settings;
+    in-out property <bool> alerts;
+    in-out property <string> alert-cpu;
+    in-out property <string> alert-ram;
+    in-out property <string> alert-seconds;
+    in-out property <string> ignored;
+    in-out property <bool> stop-idle;
+    in-out property <bool> stop-closed-apps;
+    callback save;
+}
+
+export global Left {
+    in-out property <bool> open;
+    in property <TabState> state;
+    in property <Table> apps;
+    in property <bool> empty;
+    in property <string> summary;
+    callback scan;
+    callback toggle(int, bool);
+    callback select-all;
+    callback stop-selected;
+    // 0 dừng, 1 bỏ qua, 2 mở thư mục
+    callback act(int, int);
+    callback closed;
+}
+
+component Metric inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> detail;
+    in property <float> ratio: -1;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    spacing: 6px;
+    Overline { text: root.label; }
+    BigNumber { text: root.value; font-size: 22px; }
+    if root.detail != "": Text { text: root.detail; color: Theme.muted; font-family: Theme.mono; font-size: 11.5px; overflow: elide; }
+    if root.ratio >= 0: Meter { value: root.ratio; tone: root.ratio >= 0.95 ? 4 : root.ratio >= 0.85 ? 3 : 5; }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component ProcessesPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Processes");
+        subtitle: Tr.s("Proc_Subtitle");
+        Btn { text: Tr.s("Left_Open"); tip: Tr.s("Left_Subtitle"); clicked => { Proc.leftovers(); } }
+        Btn { kind: primary; text: Tr.s("Proc_FreeMemory"); tip: Tr.s("Proc_FreeMemoryHint"); enabled: !App.states[7].busy; clicked => { Proc.free-memory(); } }
+    }
+    Body {
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 0;
+            Card {
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                pad: 18px;
+                HorizontalLayout {
+                    spacing: 28px;
+                    Metric { label: "CPU"; value: round(Proc.cpu * 100) + "%"; ratio: Proc.cpu; }
+                    Metric { label: "RAM"; value: round(Proc.ram * 100) + "%"; detail: Proc.ram-text; ratio: Proc.ram; }
+                    Metric {
+                        label: Tr.s("Proc_Disk");
+                        value: round(Proc.disk * 100) + "%";
+                        detail: Proc.disk-text;
+                        ratio: Proc.disk;
+                    }
+                }
+            }
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                pad: 18px;
+                HorizontalLayout {
+                    spacing: 28px;
+                    Metric { label: Tr.s("Proc_Count"); value: Proc.count; }
+                    Metric { label: Tr.s("Proc_BackgroundApps"); value: Proc.background; }
+                }
+            }
+        }
+        if Proc.closed != "": Rectangle {
+            border-radius: 10px;
+            background: Theme.warning-wash;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+                VerticalLayout { alignment: start; Ico { text: Icons.warning; color: Theme.warning; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Txt { text: Proc.closed; font-weight: 600; wrap: word-wrap; }
+                    Muted { text: Tr.s("Proc_ClosedAppsHint"); font-size: 12px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { text: Tr.s("Proc_ClosedAppsView"); clicked => { Proc.leftovers(); } }
+                        Btn { kind: primary; text: Tr.s("Proc_ClosedAppsStop"); enabled: !App.states[7].busy; clicked => { Proc.stop-closed(); } }
+                    }
+                }
+            }
+        }
+        if Proc.lag.length > 0: Rectangle {
+            border-radius: 10px;
+            background: Theme.warning-wash;
+            vertical-stretch: 0;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                Txt { text: Tr.s("Lag_Title"); font-weight: 600; color: Theme.warning; }
+                for l in Proc.lag: HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout { alignment: start; Ico { text: l.icon; font-size: 14px; color: Theme.ink-of(l.tone); } }
+                    Txt { text: l.text; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            vertical-stretch: 0;
+            Combo { width: 230px; options: Proc.kinds; index: Proc.kind; selected(i) => { Proc.kind = i; Proc.filter(); } }
+            Field { icon: Icons.search; placeholder: Tr.s("Prio_Search"); horizontal-stretch: 1; text <=> Proc.search; edited(s) => { Proc.filter(); } }
+            Btn { icon: Icons.settings; text: Tr.s("Proc_AlertSettings"); clicked => { Proc.settings = true; } }
+        }
+        Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            DataTable {
+                data: Proc.apps;
+                sort(c) => { Proc.sort(c); }
+                action(r, c, k) => { Proc.act(r, k); }
+                menu: [Tr.s("Sug_OpenFolder"), Tr.s("Proc_IgnoreAlerts"), Tr.s("Proc_NeverHibernate")];
+                menu-action(r, k) => { Proc.act(r, k + 3); }
+            }
+        }
+    }
+    StatusBar { state: App.states[7]; }
+}
+
+export component AlertsDialog inherits Modal {
+    title: Tr.s("Proc_AlertSettings");
+    want-width: 720px;
+    want-height: 620px;
+    closed => { Proc.settings = false; }
+    Check { text: Tr.s("Proc_AlertsEnabled"); checked: Proc.alerts; toggled(on) => { Proc.alerts = on; } }
+    HorizontalLayout {
+        spacing: 10px;
+        vertical-stretch: 0;
+        alignment: start;
+        Txt { text: Tr.s("Proc_AlertCpu"); }
+        Field { width: 64px; text <=> Proc.alert-cpu; }
+        Txt { text: Tr.s("Proc_AlertRam"); }
+        Field { width: 80px; text <=> Proc.alert-ram; }
+        Txt { text: Tr.s("Proc_AlertSeconds"); }
+        Field { width: 70px; text <=> Proc.alert-seconds; }
+    }
+    Txt { text: Tr.s("Proc_IgnoredLabel"); font-weight: 500; vertical-stretch: 0; }
+    TextArea { text <=> Proc.ignored; vertical-stretch: 1; }
+    Muted { text: Tr.s("Proc_IgnoredHint"); font-size: 12px; vertical-stretch: 0; }
+    Line { }
+    Txt { text: Tr.s("Left_AutoStopLabel"); font-weight: 600; vertical-stretch: 0; }
+    Check { text: Tr.s("Left_AutoStopIdle"); tip: Tr.s("Left_AutoStopIdleTip"); checked: Proc.stop-idle; toggled(on) => { Proc.stop-idle = on; } }
+    Check { text: Tr.s("Left_AutoStopClosed"); tip: Tr.s("Left_AutoStopClosedTip"); checked: Proc.stop-closed-apps; toggled(on) => { Proc.stop-closed-apps = on; } }
+    Muted { text: Tr.s("Left_AutoStopNote"); font-size: 12px; vertical-stretch: 0; }
+    HorizontalLayout {
+        spacing: 8px;
+        vertical-stretch: 0;
+        alignment: end;
+        Btn { text: Tr.s("Review_Cancel"); clicked => { Proc.settings = false; } }
+        Btn { kind: primary; text: Tr.s("Btn_Save"); clicked => { Proc.save(); Proc.settings = false; } }
+    }
+}
+
+export component LeftoversDialog inherits Modal {
+    title: Tr.s("Left_Title");
+    want-width: 1040px;
+    closed => { Left.open = false; Left.closed(); }
+    Card {
+        pad: 14px;
+        vertical-stretch: 0;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout { alignment: start; Ico { text: Icons.info; color: Theme.accent; } }
+            Txt { text: Tr.s("Left_Explain"); wrap: word-wrap; horizontal-stretch: 1; }
+        }
+    }
+    Card {
+        pad: 1px;
+        vertical-stretch: 1;
+        if Left.empty: Empty { icon: Icons.checkmark-circle; text: Tr.s("Left_NoneFound"); }
+        if !Left.empty: DataTable {
+            data: Left.apps;
+            toggled(r, c, on) => { Left.toggle(r, on); }
+            action(r, c, k) => { Left.act(r, k); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        vertical-stretch: 0;
+        Txt { text: Left.summary; color: Theme.muted; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+        Btn { text: Tr.s("Left_Rescan"); enabled: !Left.state.busy; clicked => { Left.scan(); } }
+        Btn { text: Tr.s("Sug_SelectAll"); clicked => { Left.select-all(); } }
+        Btn { kind: primary; text: Tr.s("Left_StopSelected"); enabled: !Left.state.busy; clicked => { Left.stop-selected(); } }
+    }
+    StatusBar { state: Left.state; }
+}

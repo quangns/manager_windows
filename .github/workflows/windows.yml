@@ -1,0 +1,55 @@
+# Mỗi pull request: test phần lõi, đóng gói, rồi cài và chạy thử trên máy Windows thật.
+# Ảnh chụp 13 tab nằm trong mục Artifacts của lần chạy, số đo RAM/CPU hiện ở phần Annotations.
+name: Kiểm tra
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Test và đóng gói
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài Rust và MinGW
+        run: |
+          rustup update stable --no-self-update
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - run: bash scripts/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManagerWindows
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+
+  windows:
+    name: Chạy thử trên Windows
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ManagerWindows
+          path: dist
+      - name: Cài, chạy, đo và gỡ
+        shell: pwsh
+        run: ./scripts/windows-smoke.ps1
+      - name: Test phần gọi API Windows
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p mw-win -- --nocapture --test-threads=2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anh-chup
+          path: smoke

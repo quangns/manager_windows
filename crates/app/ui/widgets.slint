@@ -1,0 +1,856 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+
+// ---------- Chữ ----------
+export component Txt inherits Text {
+    color: Theme.ink;
+    font-size: 13px;
+    vertical-alignment: center;
+}
+
+export component Muted inherits Text {
+    color: Theme.muted;
+    font-size: 12.5px;
+    wrap: word-wrap;
+}
+
+export component Overline inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+export component CardTitle inherits Text {
+    color: Theme.ink;
+    font-size: 15px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+export component BigNumber inherits Text {
+    color: Theme.ink;
+    font-family: Theme.mono;
+    font-weight: 500;
+    font-size: 26px;
+}
+
+export component Num inherits Text {
+    color: Theme.ink;
+    font-family: Theme.mono;
+    font-size: 12.5px;
+    vertical-alignment: center;
+}
+
+export component Ico inherits Text {
+    color: Theme.ink;
+    font-family: "MW Icons";
+    font-size: 18px;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+}
+
+// ---------- Chú thích khi rê chuột ----------
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    public function show(t: string, at: Point, h: length) {
+        text = t;
+        x = at.x;
+        y = at.y + h + 4px;
+    }
+    public function hide(t: string) {
+        if (text == t) { text = ""; }
+    }
+}
+
+export component TipLayer inherits Rectangle {
+    if Tip.text != "": Rectangle {
+        x: max(4px, min(Tip.x, root.width - self.width - 8px));
+        y: Tip.y + self.height > root.height ? Tip.y - self.height - 40px : Tip.y;
+        width: min(460px, tip-text.preferred-width + 20px);
+        height: tip-text.preferred-height + 12px;
+        background: Theme.raised;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        tip-text := Text {
+            x: 10px;
+            y: 6px;
+            width: parent.width - 20px;
+            text: Tip.text;
+            color: Theme.ink;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component Hover inherits TouchArea {
+    in property <string> tip;
+    changed has-hover => {
+        if (tip != "") {
+            if (self.has-hover) { Tip.show(tip, self.absolute-position, self.height); } else { Tip.hide(tip); }
+        }
+    }
+}
+
+// ---------- Nút ----------
+export enum BtnKind { secondary, primary, link, danger, ghost }
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> tip;
+    in property <BtnKind> kind: secondary;
+    // Liên kết màu đỏ cho việc có thể mất dữ liệu.
+    in property <bool> risky;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <bool> flat: kind == BtnKind.link || kind == BtnKind.ghost;
+    property <color> fg: kind == BtnKind.primary ? white : kind == BtnKind.link ? (risky ? Theme.critical : Theme.accent) : kind == BtnKind.danger ? Theme.critical : Theme.ink;
+    height: kind == BtnKind.link ? 24px : 34px;
+    min-width: kind == BtnKind.link ? 0px : row.preferred-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 8px;
+    opacity: enabled ? 1 : 0.45;
+    background: kind == BtnKind.primary ? (ta.pressed ? Theme.fill-pressed : ta.has-hover && enabled ? Theme.fill-hover : Theme.fill)
+        : flat ? (kind == BtnKind.ghost && ta.has-hover ? Theme.raised : transparent)
+        : ta.pressed ? Theme.hairline : Theme.raised;
+    border-width: flat || kind == BtnKind.primary ? (fs.has-focus ? 1px : 0px) : 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.hairline;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: root.kind == BtnKind.link ? 0px : root.text == "" ? 8px : 16px;
+        padding-right: self.padding-left;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "": Ico { text: root.icon; color: root.fg; font-size: 16px; }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 13px;
+            font-weight: root.kind == BtnKind.link ? 400 : 500;
+            vertical-alignment: center;
+        }
+    }
+    if flat && ta.has-hover && kind == BtnKind.link: Rectangle { x: 0; y: parent.height - 4px; height: 1px; background: root.fg; }
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    ta := Hover {
+        tip: root.tip;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------- Huy hiệu, thanh đo ----------
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <int> tone;
+    height: 22px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 11px;
+    background: Theme.wash-of(tone);
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 5px;
+        if root.icon != "": Ico { text: root.icon; font-size: 13px; color: root.tone == 0 ? Theme.muted : Theme.ink-of(root.tone); }
+        Text { text: root.text; font-size: 12px; font-weight: 500; vertical-alignment: center; color: root.tone == 0 ? Theme.muted : Theme.ink-of(root.tone); }
+    }
+}
+
+export component Meter inherits Rectangle {
+    in property <float> value;
+    in property <int> tone: 5;
+    in property <bool> track: true;
+    in property <color> bar: tone == 5 ? Theme.fill : Theme.ink-of(tone);
+    height: 8px;
+    vertical-stretch: 0;
+    border-radius: self.height / 2;
+    background: track ? Theme.raised : transparent;
+    if root.value > 0: Rectangle {
+        x: 0;
+        width: max(parent.height, parent.width * min(1, root.value));
+        border-radius: parent.border-radius;
+        background: root.bar;
+    }
+}
+
+// ---------- Khung ----------
+export component Card inherits Rectangle {
+    in property <length> pad: 20px;
+    in property <length> gap: 0px;
+    background: Theme.surface;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    VerticalLayout {
+        padding: root.pad;
+        spacing: root.gap;
+        @children
+    }
+}
+
+export component Line inherits Rectangle {
+    height: 1px;
+    vertical-stretch: 0;
+    background: Theme.hairline;
+}
+
+export component Header inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    padding-bottom: 20px;
+    padding-right: 14px;
+    spacing: 8px;
+    vertical-stretch: 0;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.title; color: Theme.ink; font-size: 22px; font-weight: 600; }
+        Muted { text: root.subtitle; }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        HorizontalLayout { spacing: 8px; @children }
+    }
+}
+
+export struct TabState { busy: bool, status: string }
+
+export component StatusBar inherits VerticalLayout {
+    in property <TabState> state;
+    padding-top: 10px;
+    spacing: 6px;
+    vertical-stretch: 0;
+    Rectangle {
+        height: 2px;
+        clip: true;
+        if root.state.busy: Rectangle {
+            width: parent.width * 0.3;
+            x: (parent.width * 1.3) * mod(animation-tick(), 1.6s) / 1.6s - self.width;
+            background: Theme.accent;
+        }
+    }
+    Muted { text: root.state.status == "" ? " " : root.state.status; overflow: elide; wrap: no-wrap; }
+}
+
+// Một dòng thiết lập: nhãn + mô tả bên trái, điều khiển bên phải.
+export component SettingRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> desc;
+    in property <bool> line: true;
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 20px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.title; color: Theme.ink; font-size: 13px; font-weight: 500; wrap: word-wrap; }
+            if root.desc != "": Muted { text: root.desc; font-size: 12px; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            HorizontalLayout { alignment: end; spacing: 8px; @children }
+        }
+    }
+    if root.line: Line { }
+}
+
+// Trạng thái trống: biểu tượng lớn và một câu giải thích.
+export component Empty inherits VerticalLayout {
+    in property <string> icon;
+    in property <string> text;
+    alignment: center;
+    spacing: 10px;
+    padding: 24px;
+    if root.icon != "": Ico { text: root.icon; font-size: 30px; color: Theme.muted; }
+    Muted { text: root.text; horizontal-alignment: center; }
+}
+
+// ---------- Điều khiển ----------
+export component Check inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> tip;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: 8px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        box := Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            opacity: root.enabled ? 1 : 0.45;
+            background: root.checked ? Theme.fill : Theme.surface;
+            border-width: root.checked ? 0px : 1px;
+            border-color: fs.has-focus || ta.has-hover ? Theme.accent : Theme.muted;
+            if root.checked: Ico { text: Icons.checkmark; color: white; font-size: 14px; }
+            fs := FocusScope {
+                enabled: root.enabled;
+                focus-on-click: false;
+                key-pressed(e) => {
+                    if (e.text == Key.Space || e.text == Key.Return) { root.toggled(!root.checked); return accept; }
+                    return reject;
+                }
+            }
+            ta := Hover {
+                tip: root.tip;
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.toggled(!root.checked); }
+            }
+        }
+    }
+    if root.text != "": Rectangle {
+        label := Text {
+            width: 100%;
+            height: 100%;
+            text: root.text;
+            color: Theme.ink;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            opacity: root.enabled ? 1 : 0.45;
+        }
+        TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> icon;
+    in property <bool> enabled: true;
+    in property <bool> mono;
+    in property <length> font-size: 13px;
+    callback edited(string);
+    // Enter hoặc rời ô.
+    callback committed(string);
+    // Bấm Enter.
+    callback accepted;
+    property <string> last;
+    height: 34px;
+    min-width: 60px;
+    preferred-width: 220px;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.hairline;
+    opacity: enabled ? 1 : 0.5;
+    forward-focus: input;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.icon != "": Ico { text: root.icon; font-size: 16px; color: Theme.muted; }
+        Rectangle {
+            clip: true;
+            horizontal-stretch: 1;
+            if root.text == "" : Text { x: 0; width: 100%; height: 100%; text: root.placeholder; color: Theme.muted; font-size: root.font-size; vertical-alignment: center; overflow: elide; }
+            input := TextInput {
+                x: min(0px, max(parent.width - self.width - 2px, parent.width - self.cursor-x));
+                property <length> cursor-x: 0px;
+                width: max(parent.width, self.preferred-width + 2px);
+                height: 100%;
+                text <=> root.text;
+                enabled: root.enabled;
+                color: Theme.ink;
+                font-size: root.font-size;
+                font-family: root.mono ? Theme.mono : "";
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.fill;
+                selection-foreground-color: white;
+                cursor-position-changed(p) => { self.cursor-x = p.x + 4px; }
+                edited => { root.edited(self.text); }
+                accepted => { root.last = self.text; root.committed(self.text); root.accepted(); }
+                changed has-focus => {
+                    if (self.has-focus) { root.last = self.text; }
+                    else if (root.last != self.text) { root.last = self.text; root.committed(self.text); }
+                }
+            }
+        }
+    }
+}
+
+// Tâm ngắm: giữ chuột kéo tới cửa sổ app rồi thả (phần kéo do picker.rs lo).
+export component Crosshair inherits Rectangle {
+    in property <bool> active;
+    in property <string> tip;
+    callback grabbed;
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: active || ta.has-hover ? Theme.accent : Theme.hairline;
+    background: Theme.raised;
+    if !root.active: Ico { text: Icons.target; font-size: 26px; color: Theme.accent; }
+    ta := Hover {
+        tip: root.active ? "" : root.tip;
+        mouse-cursor: root.active ? crosshair : pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { Tip.text = ""; root.grabbed(); }
+        }
+    }
+}
+
+export component TextArea inherits Rectangle {
+    in-out property <string> text;
+    in property <bool> read-only;
+    in property <bool> mono;
+    callback committed(string);
+    property <string> last;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.hairline;
+    min-height: 80px;
+    ScrollView {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, input.preferred-height + 16px);
+        input := TextInput {
+            x: 10px;
+            y: 8px;
+            width: parent.width - 24px;
+            height: max(self.preferred-height, root.height - 18px);
+            text <=> root.text;
+            read-only: root.read-only;
+            color: Theme.ink;
+            font-size: root.mono ? 12.5px : 13px;
+            font-family: root.mono ? Theme.mono : "";
+            single-line: false;
+            wrap: word-wrap;
+            selection-background-color: Theme.fill;
+            selection-foreground-color: white;
+            changed has-focus => {
+                if (self.has-focus) { root.last = self.text; }
+                else if (root.last != self.text) { root.committed(self.text); }
+            }
+        }
+    }
+}
+
+export component Combo inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index: -1;
+    in property <bool> enabled: true;
+    callback selected(int);
+    height: 34px;
+    min-width: 90px;
+    preferred-width: 180px;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: fs.has-focus || ta.has-hover ? Theme.accent : Theme.hairline;
+    opacity: enabled ? 1 : 0.5;
+    accessible-role: combobox;
+    accessible-value: index >= 0 && index < options.length ? options[index] : "";
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Txt { horizontal-stretch: 1; min-width: 0px; text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : ""; overflow: elide; }
+        Ico { text: Icons.chevron-down; font-size: 14px; color: Theme.muted; }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow && root.index + 1 < root.options.length) { root.selected(root.index + 1); return accept; }
+            if (e.text == Key.UpArrow && root.index > 0) { root.selected(root.index - 1); return accept; }
+            if (e.text == Key.Return || e.text == Key.Space) { popup.show(); return accept; }
+            return reject;
+        }
+    }
+    // Lấy focus trước khi mở: đóng danh sách thì Slint trả focus về ô đang có, ô đó có thể đã cuộn khuất.
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { fs.focus(); popup.show(); } }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        height: min(300px, root.options.length * 32px + 8px);
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            ScrollView {
+                x: 4px;
+                y: 4px;
+                width: parent.width - 8px;
+                height: parent.height - 8px;
+                content-width: self.visible-width;
+                content-height: root.options.length * 32px;
+                for o[i] in root.options: Rectangle {
+                    y: i * 32px;
+                    width: 100%;
+                    height: 32px;
+                    border-radius: 6px;
+                    background: i == root.index ? Theme.accent-wash : item.has-hover ? Theme.raised : transparent;
+                    Txt { x: 8px; width: parent.width - 16px; height: 100%; text: o; overflow: elide; color: i == root.index ? Theme.accent : Theme.ink; }
+                    item := TouchArea { clicked => { root.selected(i); } }
+                }
+            }
+        }
+    }
+}
+
+// Chọn một trong vài mục, nằm ngang.
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    callback selected(int);
+    height: 34px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 8px;
+    background: Theme.raised;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for o[i] in root.options: Rectangle {
+            border-radius: 6px;
+            background: i == root.index ? Theme.surface : transparent;
+            border-width: i == root.index ? 1px : 0px;
+            border-color: Theme.hairline;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text { text: o; font-size: 12.5px; font-weight: i == root.index ? 600 : 400; color: i == root.index ? Theme.accent : Theme.muted; vertical-alignment: center; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.selected(i); } }
+        }
+    }
+}
+
+export component Range inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <float> value;
+    callback changed-to(float);
+    callback released(float);
+    property <float> ratio: max(0, min(1, (value - minimum) / (maximum - minimum)));
+    height: 24px;
+    min-width: 120px;
+    preferred-width: 180px;
+    vertical-stretch: 0;
+    pure function at(px: length) -> float {
+        return minimum + round(max(0, min(1, (px - 9px) / (self.width - 18px))) * (maximum - minimum) / step) * step;
+    }
+    Rectangle { x: 9px; width: parent.width - 18px; height: 4px; border-radius: 2px; background: Theme.hairline;
+        Rectangle { x: 0; width: parent.width * root.ratio; background: Theme.fill; border-radius: 2px; }
+    }
+    Rectangle { x: (parent.width - 18px) * root.ratio + 1px; width: 16px; height: 16px; border-radius: 8px; background: Theme.fill; border-width: 3px; border-color: Theme.surface; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.changed-to(root.at(self.mouse-x)); }
+            if (e.kind == PointerEventKind.up) { root.released(root.at(self.mouse-x)); }
+        }
+        moved => { root.changed-to(root.at(self.mouse-x)); }
+    }
+}
+
+// ---------- Bảng ----------
+export struct Cell {
+    // 0 chữ, 1 số, 2 huy hiệu, 3 liên kết, 4 ô tick, 5 thanh đo + số (on: màu biểu đồ, không nền), 6 biểu tượng + chữ, 7 nút cây,
+    // 8 ô chọn (indent: mục đang chọn trong DataTable.choices)
+    kind: int,
+    text: string,
+    sub: string,
+    icon: string,
+    tip: string,
+    tone: int,
+    value: float,
+    on: bool,
+    indent: int,
+    // kind 3: tối đa ba liên kết; on = liên kết thứ ba màu đỏ
+    link2: string,
+    link3: string,
+}
+
+export struct Row { cells: [Cell], selected: bool, dim: bool }
+
+// sort: 0 không sắp xếp được, 1 được, 2 đang tăng, 3 đang giảm
+export struct Col { title: string, width: length, weight: float, right: bool, sort: int }
+
+export struct Table { cols: [Col], rows: [Row], fixed: length, weights: float }
+
+component CellView inherits Rectangle {
+    in property <Cell> cell;
+    in property <bool> right;
+    in property <bool> dim;
+    in property <[string]> choices;
+    callback action(int);
+    callback toggled(bool);
+    clip: true;
+    opacity: dim ? 0.55 : 1;
+    if cell.kind == 0 || cell.kind == 1 || cell.kind == 6: HorizontalLayout {
+        padding-left: cell.indent * 18px;
+        spacing: 8px;
+        if cell.icon != "": Ico { text: cell.icon; font-size: 16px; color: cell.kind == 6 ? Theme.ink-of(cell.tone) : Theme.muted; horizontal-stretch: 0; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: cell.text;
+                color: cell.kind == 6 ? Theme.ink : Theme.ink-of(cell.tone);
+                font-size: cell.kind == 1 ? 12.5px : 13px;
+                font-family: cell.kind == 1 ? Theme.mono : "";
+                horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                overflow: elide;
+            }
+            if cell.sub != "": Text { text: cell.sub; color: Theme.muted; font-size: 11.5px; horizontal-alignment: root.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left; overflow: elide; }
+        }
+    }
+    if cell.kind == 2 && cell.text != "": HorizontalLayout {
+        alignment: root.right ? end : start;
+        VerticalLayout { alignment: center; Badge { text: cell.text; icon: cell.icon; tone: cell.tone; } }
+    }
+    // Cây thư mục: mũi tên mở/đóng, biểu tượng, tên, ghi chú.
+    if cell.kind == 7: HorizontalLayout {
+        padding-left: cell.indent * 18px;
+        spacing: 6px;
+        Rectangle {
+            width: 20px;
+            horizontal-stretch: 0;
+            Ico { text: cell.link2; font-size: 13px; color: turn.has-hover ? Theme.ink : Theme.muted; }
+            turn := TouchArea { enabled: cell.link2 != ""; mouse-cursor: pointer; clicked => { root.action(0); } }
+        }
+        Ico { text: cell.icon; font-size: 16px; color: Theme.ink-of(cell.tone); horizontal-stretch: 0; }
+        Txt { text: cell.text; overflow: elide; horizontal-stretch: cell.sub == "" ? 1 : 0; min-width: 0px; }
+        if cell.sub != "": Text { text: cell.sub; color: Theme.muted; font-size: 11.5px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    }
+    if cell.kind == 5: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout { horizontal-stretch: 1; alignment: center; Meter { value: cell.value; tone: cell.tone; bar: cell.on ? Theme.chart : cell.tone == 5 ? Theme.fill : Theme.ink-of(cell.tone); track: !cell.on; } }
+        if cell.text != "": Num { text: cell.text; min-width: cell.on ? 46px : 64px; horizontal-alignment: TextHorizontalAlignment.right; }
+    }
+    if cell.tip != "": Hover { tip: cell.tip; }
+    if cell.kind == 3: HorizontalLayout {
+        alignment: root.right ? end : start;
+        spacing: 14px;
+        if cell.text != "": VerticalLayout { alignment: center; Btn { kind: link; text: cell.text; clicked => { root.action(0); } } }
+        if cell.link2 != "": VerticalLayout { alignment: center; Btn { kind: link; text: cell.link2; clicked => { root.action(1); } } }
+        if cell.link3 != "": VerticalLayout { alignment: center; Btn { kind: link; risky: cell.on; text: cell.link3; clicked => { root.action(2); } } }
+    }
+    if cell.kind == 8: Combo { y: (parent.height - self.height) / 2; height: 30px; width: 100%; options: root.choices; index: cell.indent; selected(i) => { root.action(i); } }
+    if cell.kind == 4: Check { x: 0; checked: cell.on; tip: cell.tip; toggled(v) => { root.toggled(v); } }
+}
+
+export component DataTable inherits Rectangle {
+    in property <Table> data;
+    in property <length> row-height: 36px;
+    in property <bool> clickable;
+    in property <string> empty;
+    in property <string> empty-icon;
+    callback sort(int);
+    callback clicked(int);
+    callback opened(int);
+    callback action(int, int, int);
+    callback toggled(int, int, bool);
+    // Thực đơn chuột phải của dòng.
+    in property <[string]> menu;
+    callback menu-action(int, int);
+    // Các mục của ô chọn.
+    in property <[string]> choices;
+    property <int> menu-row;
+    property <length> gap: 14px;
+    property <length> flex: max(80px, (self.width - 24px - data.fixed - gap * (data.cols.length - 1)) / max(1, data.weights));
+    min-height: 120px;
+    min-width: 300px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        HorizontalLayout {
+            height: 34px;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: root.gap;
+            for c[i] in root.data.cols: Rectangle {
+                width: c.weight > 0 ? root.flex * c.weight : c.width;
+                HorizontalLayout {
+                    alignment: c.right ? end : start;
+                    spacing: 4px;
+                    Overline { text: c.title; vertical-alignment: center; color: c.sort > 1 || (c.sort == 1 && head.has-hover) ? Theme.ink : Theme.muted; }
+                    if c.sort > 1: Ico { text: c.sort == 2 ? Icons.arrow-up : Icons.arrow-down; font-size: 12px; }
+                }
+                head := TouchArea { enabled: c.sort > 0; mouse-cursor: c.sort > 0 ? pointer : default; clicked => { root.sort(i); } }
+            }
+        }
+        Line { }
+        list := ListView {
+            vertical-stretch: 1;
+            for r[i] in root.data.rows: Rectangle {
+                height: root.row-height;
+                background: r.selected ? Theme.accent-wash : area.has-hover ? Theme.raised : transparent;
+                area := TouchArea {
+                    clicked => { root.clicked(i); }
+                    double-clicked => { root.opened(i); }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.menu.length > 0) {
+                            root.menu-row = i;
+                            menu-area.show({ x: self.absolute-position.x - root.absolute-position.x + self.mouse-x, y: self.absolute-position.y - root.absolute-position.y + self.mouse-y });
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: root.gap;
+                    for c[j] in r.cells: CellView {
+                        width: root.data.cols[j].weight > 0 ? root.flex * root.data.cols[j].weight : root.data.cols[j].width;
+                        cell: c;
+                        dim: r.dim;
+                        choices: root.choices;
+                        right: root.data.cols[j].right;
+                        action(k) => { root.action(i, j, k); }
+                        toggled(v) => { root.toggled(i, j, v); }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.hairline; }
+            }
+        }
+    }
+    menu-area := ContextMenuArea {
+        enabled: false;
+        x: 0;
+        y: 0;
+        width: 0;
+        height: 0;
+        Menu {
+            for m[k] in root.menu: MenuItem { title: m; activated => { root.menu-action(root.menu-row, k); } }
+        }
+    }
+    if data.rows.length == 0 && empty != "": Empty { y: 34px; height: parent.height - 34px; icon: root.empty-icon; text: root.empty; }
+}
+
+// Hộp thoại phủ trong cửa sổ chính.
+export component Modal inherits Rectangle {
+    in property <string> title;
+    in property <length> want-width: 980px;
+    in property <length> want-height: 660px;
+    callback closed;
+    width: 100%;
+    height: 100%;
+    background: #00000073;
+    TouchArea { scroll-event(e) => { accept } }
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.closed(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        width: min(root.width - 48px, root.want-width);
+        height: min(root.height - 48px, root.want-height);
+        background: Theme.canvas;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: root.title; color: Theme.ink; font-size: 18px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                Btn { kind: ghost; icon: Icons.dismiss; clicked => { root.closed(); } }
+            }
+            @children
+        }
+    }
+}
+
+// Dải nhắc màu cảnh báo.
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <string> icon: Icons.warning;
+    in property <int> tone: 3;
+    border-radius: 10px;
+    background: Theme.wash-of(tone);
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout { alignment: start; Ico { text: root.icon; color: Theme.ink-of(root.tone); } }
+        Txt { text: root.text; color: Theme.ink-of(root.tone); wrap: word-wrap; horizontal-stretch: 1; }
+    }
+}
+
+// Phần thân không cuộn: chừa lề phải bằng trang có cuộn.
+export component Body inherits VerticalLayout {
+    padding-right: 14px;
+    spacing: 16px;
+    vertical-stretch: 1;
+}
+
+export struct Info { label: string, value: string }
+
+// Các dòng "nhãn: giá trị" trong thẻ thông tin.
+export component InfoRows inherits VerticalLayout {
+    in property <[Info]> rows;
+    in property <length> label-width: 150px;
+    spacing: 8px;
+    vertical-stretch: 0;
+    for r in root.rows: HorizontalLayout {
+        spacing: 12px;
+        Muted { text: r.label; font-size: 13px; width: root.label-width; }
+        Txt { text: r.value; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; vertical-alignment: top; }
+    }
+}
+
+// Trang có cuộn dọc.
+export component Scroller inherits ScrollView {
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    content-width: self.visible-width;
+    in property <length> gap: 16px;
+    VerticalLayout {
+        alignment: start;
+        spacing: root.gap;
+        padding-right: 14px;
+        @children
+    }
+}

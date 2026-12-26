@@ -1,0 +1,261 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App, Note } from "app.slint";
+import { Notes } from "dashboard.slint";
+import { Badge, BigNumber, Btn, Card, CardTitle, Combo, Header, Ico, Info, InfoRows, Line, Meter, Muted, Num, Overline, Scroller, StatusBar, Txt } from "widgets.slint";
+
+export struct Temp { label: string, name: string, text: string, tone: int, detail: string }
+export struct Heat { name: string, cpu: string, cpu-ratio: float, gpu: string, gpu-ratio: float, tone: int }
+export struct Disk { name: string, subtitle: string, health: string, tone: int, details: string }
+
+export global Health {
+    in property <bool> ready;
+    in property <int> score: -1;
+    in property <int> grade-tone: 2;
+    in property <string> grade;
+    in property <string> summary;
+    in property <[Note]> notes;
+    in property <[Temp]> temps;
+    in property <string> temp-hint;
+    in property <bool> pawnio;
+    in property <[Heat]> heat;
+    in property <string> heat-summary;
+    in property <bool> hot;
+    in property <[Info]> config;
+    in property <bool> has-battery;
+    in property <string> battery: "–";
+    in property <float> battery-ratio;
+    in property <int> battery-tone: 2;
+    in property <string> battery-note;
+    in property <[Info]> battery-rows;
+    in property <[Disk]> disks;
+    in property <string> disk-note;
+    in property <float> cpu;
+    in property <float> ram;
+    in property <string> ram-text;
+    in property <[Info]> perf;
+    in property <[Info]> stability;
+    in property <[string]> drives;
+    in-out property <int> drive;
+    in property <bool> testing;
+    in property <float> progress;
+    in property <string> read: "–";
+    in property <string> write: "–";
+    in property <string> rating;
+    callback refresh;
+    callback copy;
+    callback get-pawnio;
+    callback speed-test;
+}
+
+component Pair inherits HorizontalLayout {
+    in property <string> label;
+    in property <float> ratio;
+    in property <string> value;
+    spacing: 14px;
+    Txt { text: root.label; font-weight: 500; width: 60px; }
+    VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { value: root.ratio; } }
+    Num { text: root.value; color: Theme.muted; min-width: 150px; horizontal-alignment: right; }
+}
+
+export component HealthPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Health");
+        subtitle: Tr.s("Health_Subtitle");
+        Btn { text: Tr.s("Health_CopyReport"); enabled: Health.ready; clicked => { Health.copy(); } }
+        Btn { kind: primary; text: Tr.s("Health_Recheck"); enabled: !App.states[1].busy; clicked => { Health.refresh(); } }
+    }
+    Scroller {
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                gap: 10px;
+                Overline { text: Tr.s("Health_Score"); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    BigNumber { text: Health.score < 0 ? "–" : Health.score; }
+                    VerticalLayout { alignment: end; padding-bottom: 5px; Muted { text: "/100"; wrap: no-wrap; } }
+                    Rectangle { }
+                    if Health.grade != "": VerticalLayout { alignment: center; Badge { text: Health.grade; tone: Health.grade-tone; } }
+                }
+                Meter { height: 10px; value: max(0, Health.score) / 100; tone: Health.grade-tone; }
+                Muted { text: Health.summary; }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                CardTitle { text: Tr.s("Health_Findings"); }
+                Notes { notes: Health.notes; }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                CardTitle { text: Tr.s("Health_Temps"); }
+                for t in Health.temps: VerticalLayout {
+                    HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Txt { text: t.label + (t.name == "" ? "" : "  " + t.name); font-weight: 500; overflow: elide; }
+                            if t.detail != "": Muted { text: t.detail; }
+                        }
+                        Text { text: t.text; font-size: 22px; font-weight: 600; vertical-alignment: center; color: Theme.ink-of(t.tone); }
+                    }
+                    Line { }
+                }
+                if Health.temp-hint != "": VerticalLayout { padding-top: 10px; Muted { text: Health.temp-hint; } }
+                if Health.pawnio: HorizontalLayout { alignment: start; padding-top: 6px; Btn { kind: link; text: Tr.s("Health_T_GetPawnIo"); clicked => { Health.get-pawnio(); } } }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Card {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                gap: 8px;
+                HorizontalLayout {
+                    CardTitle { text: Tr.s("Health_Heat"); horizontal-stretch: 1; }
+                    Btn { kind: link; text: Tr.s("Health_Heat_Open"); clicked => { App.navigate("processes"); } }
+                }
+                Muted { text: Tr.s("Health_Heat_Desc"); }
+                HorizontalLayout {
+                    spacing: 14px;
+                    Overline { text: Tr.s("Col_App"); horizontal-stretch: 2; preferred-width: 0px; }
+                    Overline { text: "CPU"; horizontal-stretch: 1; preferred-width: 0px; }
+                    Overline { text: "GPU"; horizontal-stretch: 1; preferred-width: 0px; }
+                }
+                for h in Health.heat: HorizontalLayout {
+                    spacing: 14px;
+                    height: 22px;
+                    HorizontalLayout {
+                        horizontal-stretch: 2;
+                        preferred-width: 0px;
+                        spacing: 6px;
+                        Ico { text: Icons.fire; font-size: 14px; color: h.tone == 0 ? Theme.muted : Theme.ink-of(h.tone); }
+                        Txt { text: h.name; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { value: h.cpu-ratio; } }
+                        Num { text: h.cpu; width: 38px; horizontal-alignment: right; }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { value: h.gpu-ratio; } }
+                        Num { text: h.gpu; width: 38px; horizontal-alignment: right; }
+                    }
+                }
+                if Health.heat-summary != "": Rectangle {
+                    border-radius: 6px;
+                    background: Health.hot ? Theme.warning-wash : Theme.raised;
+                    HorizontalLayout { padding: 9px; Txt { text: Health.heat-summary; wrap: word-wrap; } }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                gap: 14px;
+                CardTitle { text: Tr.s("Health_Config"); }
+                InfoRows { rows: Health.config; }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                gap: 12px;
+                CardTitle { text: Tr.s("Health_Battery"); }
+                if Health.has-battery: VerticalLayout {
+                    spacing: 8px;
+                    Overline { text: Tr.s("Health_B_Health"); }
+                    BigNumber { text: Health.battery; }
+                    Meter { height: 10px; value: Health.battery-ratio; tone: Health.battery-tone; }
+                }
+                Muted { text: Health.battery-note; }
+                InfoRows { rows: Health.battery-rows; label-width: 130px; }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        Card {
+            CardTitle { text: Tr.s("Health_Disks"); }
+            for d in Health.disks: VerticalLayout {
+                HorizontalLayout {
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: start; Ico { text: Icons.hard-drive; font-size: 20px; color: d.tone == 0 ? Theme.muted : Theme.ink-of(d.tone); } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        spacing: 2px;
+                        Txt { text: d.name; font-weight: 500; overflow: elide; }
+                        Muted { text: d.subtitle; }
+                        if d.details != "": Num { text: d.details; wrap: word-wrap; }
+                    }
+                    VerticalLayout { alignment: start; Badge { text: d.health; tone: d.tone; } }
+                }
+                Line { }
+            }
+            if Health.disk-note != "": VerticalLayout { padding-top: 10px; Muted { text: Health.disk-note; } }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                gap: 12px;
+                CardTitle { text: Tr.s("Health_Perf"); }
+                Pair { label: Tr.s("Health_P_Cpu"); ratio: Health.cpu; value: round(Health.cpu * 100) + "%"; }
+                Pair { label: Tr.s("Health_P_Ram"); ratio: Health.ram; value: Health.ram-text; }
+                InfoRows { rows: Health.perf; label-width: 220px; }
+                Line { }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        Txt { text: Tr.s("Health_Speed"); font-weight: 500; }
+                        Muted { text: Tr.s("Health_Speed_Desc"); }
+                    }
+                    VerticalLayout { alignment: center; Combo { width: 90px; options: Health.drives; index: Health.drive; enabled: !Health.testing; selected(i) => { Health.drive = i; } } }
+                    VerticalLayout { alignment: center; Btn { text: Health.testing ? Tr.s("Health_Speed_Stop") : Tr.s("Health_Speed_Start"); clicked => { Health.speed-test(); } } }
+                }
+                if Health.testing: Meter { value: Health.progress; }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 40px;
+                    VerticalLayout { Overline { text: Tr.s("Health_Speed_Read"); } Text { text: Health.read; color: Theme.ink; font-size: 20px; font-weight: 600; } }
+                    VerticalLayout { Overline { text: Tr.s("Health_Speed_Write"); } Text { text: Health.write; color: Theme.ink; font-size: 20px; font-weight: 600; } }
+                }
+                if Health.rating != "": Muted { text: Health.rating; }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                gap: 14px;
+                CardTitle { text: Tr.s("Health_Stability"); }
+                InfoRows { rows: Health.stability; label-width: 200px; }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+    StatusBar { state: App.states[1]; }
+}

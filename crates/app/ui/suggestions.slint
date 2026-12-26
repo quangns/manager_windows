@@ -1,0 +1,59 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Btn, Body, Card, Combo, DataTable, Header, Muted, Notice, StatusBar, Table, TextArea, Txt } from "widgets.slint";
+
+export global Suggest {
+    in-out property <string> roots;
+    in property <bool> last-access-off;
+    in property <[string]> kinds;
+    in-out property <int> kind;
+    in property <string> summary;
+    in property <Table> files;
+    callback scan;
+    callback select-all;
+    callback recycle;
+    callback filter;
+    callback sort(int);
+    callback toggle(int, bool);
+    callback reveal(int);
+}
+
+export component SuggestionsPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Suggestions");
+        subtitle: Tr.s("Sug_Note");
+        Btn { kind: primary; text: Tr.s("Sug_Scan"); enabled: !App.states[3].busy; clicked => { Suggest.scan(); } }
+    }
+    Body {
+        Card {
+            pad: 16px;
+            gap: 8px;
+            vertical-stretch: 0;
+            Txt { text: Tr.s("Sug_Roots"); font-weight: 500; }
+            TextArea { height: 92px; text <=> Suggest.roots; }
+            if Suggest.last-access-off: Notice { text: Tr.s("Sug_LastAccessOff"); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            vertical-stretch: 0;
+            Combo { width: 220px; options: Suggest.kinds; index: Suggest.kind; selected(i) => { Suggest.kind = i; Suggest.filter(); } }
+            Txt { text: Suggest.summary; color: Theme.muted; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            Btn { text: Tr.s("Sug_SelectAll"); clicked => { Suggest.select-all(); } }
+            Btn { kind: primary; text: Tr.s("Sug_Recycle"); enabled: !App.states[3].busy; clicked => { Suggest.recycle(); } }
+        }
+        Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            DataTable {
+                data: Suggest.files;
+                empty-icon: Icons.lightbulb;
+                empty: Tr.s("Sug_Empty");
+                sort(c) => { Suggest.sort(c); }
+                toggled(r, c, on) => { Suggest.toggle(r, on); }
+                action(r, c, k) => { Suggest.reveal(r); }
+            }
+        }
+    }
+    StatusBar { state: App.states[3]; }
+}

@@ -3,13 +3,26 @@
   Cài Manager Windows: copy vào Program Files, đăng ký Windows Service, tạo shortcut, mở app.
   Chạy bằng install.cmd (tự xin quyền admin). Script này nằm trong lib\ của gói:
     <gói>\ManagerWindows.App.exe, install.cmd, uninstall.cmd, Huong-dan-su-dung.txt
-    <gói>\lib\   dịch vụ nền, thư viện, script
+    <gói>\lib\   dịch vụ nền, luật dọn rác, script
   Thư mục cài đặt giữ đúng cấu trúc đó.
 #>
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'ManagerWindowsService'
 $Src = Split-Path -Parent $PSScriptRoot
 $Dest = Join-Path $env:ProgramFiles 'ManagerWindows'
+
+# Nhờ app tự thoát để nó đánh thức các app đang ngủ đông và trả lại mức ưu tiên; quá 10 giây thì buộc dừng.
+function Stop-App {
+    $running = @(Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue)
+    if ($running.Count -eq 0) { return }
+    try {
+        $exit = [Threading.EventWaitHandle]::OpenExisting('Local\ManagerWindows.App.Exit')
+        [void]$exit.Set()
+        $exit.Dispose()
+        $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    } catch { }
+    Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
@@ -22,7 +35,7 @@ if (-not (Test-Path (Join-Path $Src 'lib\ManagerWindows.Service.exe'))) {
 }
 
 Write-Host 'Đang dừng phiên bản cũ (nếu có)...'
-Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-App
 $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($svc -and $svc.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force; $svc.WaitForStatus('Stopped', '00:00:30') }
 
