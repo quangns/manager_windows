@@ -2,7 +2,8 @@
 use super::*;
 use crate::bridge::{SleepCandidate, Sleeping, Status, ask, tell};
 use crate::host::describe;
-use crate::tabsleep::{self, Failure};
+use crate::elevate::Failure;
+use crate::tabsleep;
 use mw_core::hibernation::{Verdict, normalize_name};
 use mw_core::i18n::duration;
 use mw_core::priority::is_protected;

@@ -115,7 +115,7 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "app"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "chrono",
  "mw-core",
@@ -2513,7 +2513,7 @@ dependencies = [
 
 [[package]]
 name = "mw-core"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "brotli-decompressor",
  "chrono",
@@ -2528,7 +2528,7 @@ dependencies = [
 
 [[package]]
 name = "mw-win"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "chrono",
  "mw-core",
@@ -3721,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "service"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "chrono",
  "mw-core",

@@ -7,6 +7,10 @@ mod agent;
 #[cfg(windows)]
 mod bridge;
 #[cfg(windows)]
+mod elevate;
+#[cfg(windows)]
+mod fragmentation;
+#[cfg(windows)]
 mod host;
 #[cfg(windows)]
 mod mover;
@@ -33,6 +37,8 @@ fn main() {
         rollback_all()
     } else if let Some(i) = args.iter().position(|a| a == tabsleep::ARG) {
         Ok(tabsleep::helper(args.get(i + 1..).unwrap_or_default()))
+    } else if let Some(i) = args.iter().position(|a| a == fragmentation::ARG) {
+        Ok(fragmentation::helper(args.get(i + 1..).unwrap_or_default()))
     } else if has("--ui") {
         log::on_panic(|| ());
         ui::run(after("--tab")).map(|()| 0)
