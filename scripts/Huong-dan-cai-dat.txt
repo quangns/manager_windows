@@ -2,11 +2,11 @@ MANAGER WINDOWS — BẢN CÀI ĐẶT
 =============================
 
 TRONG GÓI CÓ
-  ManagerWindows.App.exe   App (đã gồm .NET runtime, thư viện, font, luật dọn rác)
+  ManagerWindows.App.exe   App (đã gồm font, luật dọn rác; không cần cài thêm gì)
   install.cmd              Cài đặt (Windows sẽ hỏi quyền admin)
   uninstall.cmd            Gỡ cài đặt
   Huong-dan-su-dung.txt    File này
-  lib\                     Dịch vụ nền, thư viện và script cài đặt — không cần mở, không xoá
+  lib\                     Dịch vụ nền, luật dọn rác và script cài đặt — không cần mở, không xoá
 
 CÀI ĐẶT
   1. Giải nén cả thư mục (giữ nguyên thư mục lib bên cạnh install.cmd).
@@ -16,10 +16,9 @@ CÀI ĐẶT
        xả bộ nhớ đệm standby, đổi ưu tiên app chạy quyền admin).
      - Tạo shortcut "Manager Windows" trong Start menu rồi mở app.
   3. Biểu tượng Manager Windows nằm ở khay hệ thống (góc phải thanh taskbar). Bấm vào để mở cửa sổ.
-     Góc trên bên trái cửa sổ hiện phiên bản, ví dụ "v0.8.0 · Bản cài đặt".
+     Góc trên bên trái cửa sổ hiện phiên bản, ví dụ "v1.0.0 · Bản cài đặt".
 
   Windows SmartScreen có thể cảnh báo vì file chưa ký số: bấm "More info" > "Run anyway".
-  Lần mở app đầu tiên có thể mất vài giây (app giải nén thư viện vào thư mục tạm).
 
 CẬP NHẬT BẢN MỚI
   Giải nén gói mới rồi chạy install.cmd như lần đầu. App và dịch vụ cũ được dừng và thay thế;
@@ -56,7 +55,7 @@ PHÍM TẮT MẶC ĐỊNH (đổi được trong tab Công cụ)
 MANAGER WINDOWS — INSTALLER EDITION
 ===================================
   ManagerWindows.App.exe  the app;  install.cmd  install (asks for admin);  uninstall.cmd  uninstall;
-  lib\  background service, libraries and setup scripts (keep it next to install.cmd).
+  lib\  background service, cleanup rules and setup scripts (keep it next to install.cmd).
   1. Extract the whole folder, double-click install.cmd and accept the admin prompt.
      The app goes to C:\Program Files\ManagerWindows (same layout), the "Manager Windows Service"
      background service is registered, a Start menu shortcut is created and the app starts in the tray.

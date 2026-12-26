@@ -1,0 +1,120 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Btn, Body, Card, CardTitle, Check, Combo, DataTable, Field, Header, Modal, Muted, Notice, StatusBar, Table, Txt } from "widgets.slint";
+
+export global Cleanup {
+    in property <Table> rules;
+    in property <Table> history;
+    in property <[string]> frequencies;
+    in property <[string]> days;
+    in property <[string]> hours;
+    in-out property <int> frequency;
+    in-out property <int> day;
+    in-out property <int> hour;
+    in-out property <string> idle;
+    in-out property <bool> skip-battery;
+    callback scan;
+    callback run;
+    callback toggle(int, bool);
+    callback review(int);
+    callback save;
+}
+
+export global Review {
+    in property <bool> open;
+    in property <string> title;
+    in property <bool> risky;
+    in property <string> summary;
+    in property <Table> files;
+    callback filter(string);
+    callback sort(int);
+    callback toggle(int, bool);
+    callback toggle-all(bool);
+    callback reveal(int);
+    callback close(bool);
+}
+
+export component CleanupPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Cleanup");
+        subtitle: Tr.s("Clean_Subtitle");
+        Btn { text: Tr.s("Clean_Scan"); enabled: !App.states[2].busy; clicked => { Cleanup.scan(); } }
+        Btn { kind: primary; text: Tr.s("Clean_Run"); enabled: !App.states[2].busy; clicked => { Cleanup.run(); } }
+    }
+    Body {
+        Card {
+            pad: 1px;
+            vertical-stretch: 3;
+            preferred-height: 0px;
+            DataTable {
+                data: Cleanup.rules;
+                toggled(r, c, on) => { Cleanup.toggle(r, on); }
+                action(r, c, k) => { Cleanup.review(r); }
+            }
+        }
+        Card {
+            pad: 16px;
+            gap: 10px;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                spacing: 10px;
+                CardTitle { text: Tr.s("Clean_Schedule"); }
+                Rectangle { width: 4px; }
+                Combo { width: 120px; options: Cleanup.frequencies; index: Cleanup.frequency; selected(i) => { Cleanup.frequency = i; } }
+                if Cleanup.frequency == 2: Combo { width: 116px; options: Cleanup.days; index: Cleanup.day; selected(i) => { Cleanup.day = i; } }
+                if Cleanup.frequency > 0: Txt { text: Tr.s("Sched_Hour"); }
+                if Cleanup.frequency > 0: Combo { width: 90px; options: Cleanup.hours; index: Cleanup.hour; selected(i) => { Cleanup.hour = i; } }
+                if Cleanup.frequency > 0: Txt { text: Tr.s("Sched_Idle"); }
+                if Cleanup.frequency > 0: Field { width: 60px; text <=> Cleanup.idle; }
+                Rectangle { }
+                Btn { text: Tr.s("Btn_Save"); clicked => { Cleanup.save(); } }
+            }
+            if Cleanup.frequency > 0: Check { text: Tr.s("Sched_SkipBattery"); checked: Cleanup.skip-battery; toggled(on) => { Cleanup.skip-battery = on; } }
+            Muted { text: Tr.s("Clean_AutoSkipsReview"); font-size: 12px; }
+        }
+        VerticalLayout {
+            height: 190px;
+            spacing: 8px;
+            CardTitle { text: Tr.s("Clean_History"); vertical-stretch: 0; }
+            Card {
+                pad: 1px;
+                vertical-stretch: 1;
+                preferred-height: 0px;
+                DataTable { data: Cleanup.history; row-height: 32px; empty: Tr.s("Dash_Never"); }
+            }
+        }
+    }
+    StatusBar { state: App.states[2]; }
+}
+
+export component ReviewDialog inherits Modal {
+    title: Review.title;
+    closed => { Review.close(false); }
+    if Review.risky: Notice { text: Tr.s("Review_Note"); }
+    HorizontalLayout {
+        spacing: 8px;
+        vertical-stretch: 0;
+        Field { icon: Icons.search; placeholder: Tr.s("Review_Filter"); horizontal-stretch: 1; edited(s) => { Review.filter(s); } }
+        Btn { text: Tr.s("Review_IncludeAll"); clicked => { Review.toggle-all(true); } }
+        Btn { text: Tr.s("Review_ExcludeAll"); clicked => { Review.toggle-all(false); } }
+    }
+    Card {
+        pad: 1px;
+        vertical-stretch: 1;
+        DataTable {
+            data: Review.files;
+            row-height: 32px;
+            sort(c) => { Review.sort(c); }
+            toggled(r, c, on) => { Review.toggle(r, on); }
+            action(r, c, k) => { Review.reveal(r); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        vertical-stretch: 0;
+        Txt { text: Review.summary; color: Theme.muted; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+        Btn { text: Tr.s("Review_Cancel"); clicked => { Review.close(false); } }
+        Btn { kind: primary; text: Tr.s("Review_Done"); clicked => { Review.close(true); } }
+    }
+}

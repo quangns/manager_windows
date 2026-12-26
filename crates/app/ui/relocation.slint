@@ -1,0 +1,63 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Btn, Body, Card, CardTitle, DataTable, Field, Header, Notice, StatusBar, Table, Txt } from "widgets.slint";
+
+export global Reloc {
+    in-out property <string> target;
+    in property <Table> folders;
+    in property <Table> records;
+    in property <string> note;
+    callback detect;
+    callback browse;
+    callback select(int);
+    callback relocate(int);
+    // 0 làm tiếp, 1 hoàn tác, 2 xoá bản dự phòng
+    callback record(int, int);
+}
+
+export component RelocationPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Relocation");
+        subtitle: Tr.s("Reloc_Intro");
+        Btn { kind: primary; text: Tr.s("Reloc_Detect"); enabled: !App.states[5].busy; clicked => { Reloc.detect(); } }
+    }
+    Body {
+        Card {
+            pad: 14px;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                spacing: 12px;
+                Txt { text: Tr.s("Reloc_TargetRoot"); font-weight: 500; }
+                Field { horizontal-stretch: 1; mono: true; font-size: 12.5px; text <=> Reloc.target; }
+                Btn { text: Tr.s("Reloc_Browse"); clicked => { Reloc.browse(); } }
+            }
+        }
+        Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            preferred-height: 0px;
+            DataTable {
+                data: Reloc.folders;
+                empty-icon: Icons.folder-arrow-right;
+                empty: Tr.s("Reloc_Empty");
+                clicked(r) => { Reloc.select(r); }
+                action(r, c, k) => { Reloc.select(r); Reloc.relocate(r); }
+            }
+        }
+        if Reloc.note != "": Notice { icon: Icons.info; tone: 5; text: Reloc.note; }
+        VerticalLayout {
+            vertical-stretch: 1;
+            preferred-height: 0px;
+            min-height: 170px;
+            spacing: 8px;
+            CardTitle { text: Tr.s("Reloc_History"); vertical-stretch: 0; }
+            Card {
+                pad: 1px;
+                vertical-stretch: 1;
+                DataTable { data: Reloc.records; row-height: 46px; empty: Tr.s("Reloc_NoRecords"); action(r, c, k) => { Reloc.record(r, k); } }
+            }
+        }
+    }
+    StatusBar { state: App.states[5]; }
+}

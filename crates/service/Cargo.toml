@@ -1,0 +1,22 @@
+[package]
+name = "service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mw-service"
+path = "src/main.rs"
+
+[dependencies]
+mw-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+mw-win.workspace = true
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Services"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

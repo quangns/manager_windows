@@ -1,0 +1,74 @@
+import { Theme, Tr } from "theme.slint";
+import { App } from "app.slint";
+import { Btn, Body, Card, CardTitle, DataTable, Header, Hover, Muted, Segments, StatusBar, Table } from "widgets.slint";
+
+export struct Hour { ratio: float, tip: string, label: string }
+
+export global Usage {
+    in property <[string]> periods;
+    in-out property <int> period: 1;
+    in property <string> total;
+    in property <bool> no-launches;
+    in property <[Hour]> hours;
+    in property <Table> apps;
+    callback refresh;
+    callback sort(int);
+    callback pin(int);
+}
+
+export component UsagePage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Usage");
+        subtitle: Tr.s("Usage_Subtitle");
+        Segments { options: Usage.periods; index: Usage.period; selected(i) => { Usage.period = i; Usage.refresh(); } }
+        Btn { text: Tr.s("Btn_Refresh"); clicked => { Usage.refresh(); } }
+    }
+    Body {
+        Card {
+            vertical-stretch: 0;
+            gap: 12px;
+            HorizontalLayout {
+                CardTitle { text: Tr.s("Usage_Hourly"); horizontal-stretch: 1; }
+                Muted { text: Usage.total; wrap: no-wrap; vertical-alignment: center; }
+            }
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 130px;
+                    for h in Usage.hours: Rectangle {
+                        horizontal-stretch: 1;
+                        background: over.has-hover ? Theme.raised : transparent;
+                        border-top-left-radius: 4px;
+                        border-top-right-radius: 4px;
+                        Rectangle {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: h.ratio <= 0 ? 0px : max(3px, parent.height * h.ratio);
+                            y: parent.height - self.height;
+                            border-top-left-radius: 4px;
+                            border-top-right-radius: 4px;
+                            background: Theme.chart;
+                        }
+                        over := Hover { tip: h.tip; }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.hairline; }
+                HorizontalLayout {
+                    padding-top: 4px;
+                    for h in Usage.hours: Text { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; text: h.label; color: Theme.muted; font-size: 11px; font-family: Theme.mono; }
+                }
+            }
+        }
+        Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            DataTable {
+                data: Usage.apps;
+                empty: Tr.s("Dash_NoData");
+                sort(c) => { Usage.sort(c); }
+                action(r, c, k) => { Usage.pin(r); }
+            }
+        }
+        if Usage.no-launches: Muted { text: Tr.s("Usage_NoLaunches"); vertical-stretch: 0; }
+    }
+    StatusBar { state: App.states[6]; }
+}

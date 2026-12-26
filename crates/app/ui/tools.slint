@@ -1,0 +1,219 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Btn, Card, CardTitle, Check, Combo, Crosshair, DataTable, Field, Header, Hover, Ico, Muted, Num, Range, Scroller, SettingRow, StatusBar, Table, Tip, Txt } from "widgets.slint";
+
+export struct HotkeyRow { label: string, value: string, status: string, error: bool }
+export struct Swatch { hex: string, color: color }
+
+export global Tool {
+    in-out property <bool> hotkeys-on;
+    in property <[HotkeyRow]> hotkeys;
+    // Ô đang chờ bấm tổ hợp phím và chữ hiện tạm trong ô đó.
+    in property <int> recording: -1;
+    in property <string> pending;
+    in-out property <bool> editor;
+    in-out property <bool> clipboard;
+    in-out property <bool> auto-save;
+    in property <string> folder;
+    in property <Table> windows;
+    in property <int> window-count;
+    in property <string> picker;
+    in-out property <bool> picking;
+    in-out property <bool> monitor;
+    in-out property <bool> cpu;
+    in-out property <bool> gpu;
+    in-out property <bool> ram;
+    in-out property <bool> disk;
+    in-out property <bool> temps;
+    in-out property <bool> horizontal;
+    in property <[string]> sizes;
+    in-out property <int> size;
+    in property <[string]> backgrounds;
+    in-out property <int> background;
+    in property <[Swatch]> swatches;
+    in-out property <string> color;
+    in-out property <float> opacity;
+    in property <[string]> inks;
+    in-out property <int> ink;
+    in-out property <bool> click-through;
+    callback capture(bool);
+    callback hotkeys-changed;
+    callback record(int, bool);
+    callback clear(int);
+    callback defaults;
+    callback capture-changed;
+    callback browse;
+    callback open-folder;
+    callback pick;
+    callback pin(int);
+    callback unpin-all;
+    callback refresh;
+    callback monitor-changed;
+    callback overlay-changed;
+    callback reset-position;
+}
+
+// Bấm vào rồi nhấn tổ hợp phím (phần đọc phím do tools.rs lo).
+component HotkeyBox inherits Rectangle {
+    in property <int> index;
+    in property <string> value;
+    height: 34px;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.accent : ta.has-hover ? Theme.muted : Theme.hairline;
+    Num { x: 10px; width: parent.width - 20px; height: 100%; text: Tool.recording == root.index && Tool.pending != "" ? Tool.pending : root.value; overflow: elide; }
+    fs := FocusScope {
+        changed has-focus => { Tool.record(root.index, self.has-focus); }
+        key-pressed(e) => {
+            if (e.text == Key.Tab || e.text == Key.Backtab) { return reject; }
+            if (e.text == Key.Escape) { self.clear-focus(); }
+            return accept;
+        }
+    }
+    ta := Hover { tip: Tr.s("Hotkey_BoxTip"); mouse-cursor: pointer; clicked => { Tip.text = ""; fs.focus(); } }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    padding-top: 8px;
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 16px;
+        CardTitle { text: root.title; horizontal-stretch: 1; }
+        @children
+    }
+    if root.note != "": Muted { text: root.note; }
+}
+
+component Rows inherits Card {
+    pad: 0px;
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        @children
+    }
+}
+
+export component ToolsPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Tools");
+        subtitle: Tr.s("Tools_Subtitle");
+        Btn { text: Tr.s("Cap_Full"); clicked => { Tool.capture(true); } }
+        Btn { kind: primary; text: Tr.s("Cap_Region"); clicked => { Tool.capture(false); } }
+    }
+    Scroller {
+        Section { title: Tr.s("Hotkey_Title"); Btn { kind: link; text: Tr.s("Hotkey_Reset"); clicked => { Tool.defaults(); } } }
+        Rows {
+            SettingRow { title: Tr.s("Hotkey_Enabled"); desc: Tr.s("Hotkey_EnabledDesc"); Check { checked: Tool.hotkeys-on; toggled(v) => { Tool.hotkeys-on = v; Tool.hotkeys-changed(); } } }
+            VerticalLayout {
+                padding-top: 12px;
+                padding-bottom: 14px;
+                spacing: 8px;
+                for h[i] in Tool.hotkeys: HorizontalLayout {
+                    spacing: 14px;
+                    Txt { text: h.label; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+                    HotkeyBox { width: 180px; index: i; value: h.value; }
+                    HorizontalLayout { width: 50px; VerticalLayout { alignment: center; Btn { kind: link; text: Tr.s("Hotkey_Clear"); clicked => { Tool.clear(i); } } } }
+                    Rectangle {
+                        width: 270px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            if h.error: Ico { text: Icons.warning; font-size: 14px; color: Theme.warning; }
+                            Muted { text: h.status; wrap: no-wrap; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                        }
+                        if h.error: Hover { tip: h.status; }
+                    }
+                }
+            }
+        }
+
+        Section { title: Tr.s("Cap_Title"); note: Tr.s("Cap_Desc"); }
+        Rows {
+            SettingRow { title: Tr.s("Cap_OpenEditor"); desc: Tr.s("Cap_OpenEditorDesc"); Check { checked: Tool.editor; toggled(v) => { Tool.editor = v; Tool.capture-changed(); } } }
+            SettingRow { title: Tr.s("Cap_CopyClipboard"); Check { checked: Tool.clipboard; toggled(v) => { Tool.clipboard = v; Tool.capture-changed(); } } }
+            SettingRow { title: Tr.s("Cap_AutoSave"); desc: Tr.s("Cap_AutoSaveDesc"); Check { checked: Tool.auto-save; toggled(v) => { Tool.auto-save = v; Tool.capture-changed(); } } }
+            SettingRow {
+                title: Tr.s("Cap_Folder");
+                line: false;
+                Num { text: Tool.folder; font-size: 12px; max-width: 380px; overflow: elide; }
+                VerticalLayout { alignment: center; padding-left: 8px; Btn { kind: link; text: Tr.s("Disk_Browse"); clicked => { Tool.browse(); } } }
+                VerticalLayout { alignment: center; padding-left: 8px; Btn { kind: link; text: Tr.s("Sug_OpenFolder"); clicked => { Tool.open-folder(); } } }
+            }
+        }
+
+        Section {
+            title: Tr.s("Pin_Title");
+            note: Tr.s("Pin_Desc");
+            Btn { kind: link; text: Tr.s("Pin_UnpinAll"); clicked => { Tool.unpin-all(); } }
+            Btn { kind: link; text: Tr.s("Btn_Refresh"); clicked => { Tool.refresh(); } }
+        }
+        Card {
+            pad: 14px;
+            HorizontalLayout {
+                spacing: 14px;
+                Crosshair { active: Tool.picking; tip: Tr.s("Hib_PickerTip"); grabbed => { Tool.pick(); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    alignment: center;
+                    spacing: 2px;
+                    Txt { text: Tr.s("Pin_PickerTitle"); font-weight: 500; wrap: word-wrap; }
+                    Muted { text: Tool.picker; wrap: no-wrap; overflow: elide; }
+                }
+            }
+        }
+        Card {
+            pad: 1px;
+            height: 38px + 36px * max(3, min(8, Tool.window-count));
+            DataTable { data: Tool.windows; action(r, c, k) => { Tool.pin(r); } }
+        }
+
+        Section { title: Tr.s("Mini_Title"); note: Tr.s("Mini_Desc"); }
+        Rows {
+            SettingRow { title: Tr.s("Mini_Show"); Check { checked: Tool.monitor; toggled(v) => { Tool.monitor = v; Tool.monitor-changed(); } } }
+            SettingRow {
+                title: Tr.s("Mini_Metrics");
+                HorizontalLayout {
+                    spacing: 18px;
+                    Check { text: "CPU"; checked: Tool.cpu; toggled(v) => { Tool.cpu = v; Tool.overlay-changed(); } }
+                    Check { text: "GPU"; checked: Tool.gpu; toggled(v) => { Tool.gpu = v; Tool.overlay-changed(); } }
+                    Check { text: "RAM"; checked: Tool.ram; toggled(v) => { Tool.ram = v; Tool.overlay-changed(); } }
+                    Check { text: "Disk"; checked: Tool.disk; toggled(v) => { Tool.disk = v; Tool.overlay-changed(); } }
+                }
+            }
+            SettingRow { title: Tr.s("Mini_Temps"); Check { checked: Tool.temps; toggled(v) => { Tool.temps = v; Tool.overlay-changed(); } } }
+            SettingRow { title: Tr.s("Mini_Horizontal"); Check { checked: Tool.horizontal; toggled(v) => { Tool.horizontal = v; Tool.overlay-changed(); } } }
+            SettingRow { title: Tr.s("Mini_Size"); Combo { width: 150px; options: Tool.sizes; index: Tool.size; selected(i) => { Tool.size = i; Tool.overlay-changed(); } } }
+            SettingRow { title: Tr.s("Mini_Background"); desc: Tr.s("Mini_BackgroundDesc"); Combo { width: 150px; options: Tool.backgrounds; index: Tool.background; selected(i) => { Tool.background = i; Tool.overlay-changed(); } } }
+            if Tool.background == 1: SettingRow {
+                title: Tr.s("Mini_BgColor");
+                desc: Tr.s("Mini_BgColorDesc");
+                for c in Tool.swatches: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: c.color;
+                        border-width: Tool.color == c.hex ? 2px : 1px;
+                        border-color: Tool.color == c.hex ? Theme.accent : Theme.hairline;
+                        Hover { tip: c.hex; mouse-cursor: pointer; clicked => { Tool.color = c.hex; Tool.overlay-changed(); } }
+                    }
+                }
+                Field { width: 90px; mono: true; text <=> Tool.color; committed(s) => { Tool.overlay-changed(); } }
+            }
+            if Tool.background == 1: SettingRow {
+                title: Tr.s("Mini_BgOpacity");
+                Range { width: 160px; minimum: 10; maximum: 100; step: 5; value: Tool.opacity; changed-to(v) => { Tool.opacity = v; } released(v) => { Tool.opacity = v; Tool.overlay-changed(); } }
+                Num { width: 44px; text: round(Tool.opacity) + "%"; horizontal-alignment: right; }
+            }
+            SettingRow { title: Tr.s("Mini_TextColor"); desc: Tr.s("Mini_TextColorDesc"); Combo { width: 150px; options: Tool.inks; index: Tool.ink; selected(i) => { Tool.ink = i; Tool.overlay-changed(); } } }
+            SettingRow { title: Tr.s("Mini_ClickThrough"); desc: Tr.s("Mini_ClickThroughDesc"); Check { checked: Tool.click-through; toggled(v) => { Tool.click-through = v; Tool.overlay-changed(); } } }
+            SettingRow { title: Tr.s("Mini_Position"); line: false; Btn { text: Tr.s("Mini_ResetPosition"); clicked => { Tool.reset-position(); } } }
+        }
+    }
+    StatusBar { state: App.states[11]; }
+}

@@ -9,6 +9,19 @@ $ErrorActionPreference = 'Stop'
 $ServiceName = 'ManagerWindowsService'
 $Dest = Join-Path $env:ProgramFiles 'ManagerWindows'
 
+# Nhờ app tự thoát để nó đánh thức các app đang ngủ đông và trả lại mức ưu tiên; quá 10 giây thì buộc dừng.
+function Stop-App {
+    $running = @(Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue)
+    if ($running.Count -eq 0) { return }
+    try {
+        $exit = [Threading.EventWaitHandle]::OpenExisting('Local\ManagerWindows.App.Exit')
+        [void]$exit.Set()
+        $exit.Dispose()
+        $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    } catch { }
+    Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
@@ -18,7 +31,7 @@ if (-not $isAdmin) {
     exit
 }
 
-Get-Process -Name 'ManagerWindows.App' -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-App
 $app = Join-Path $Dest 'ManagerWindows.App.exe'
 if (-not $KeepRelocations -and (Test-Path $app)) {
     Write-Host 'Đang đưa data đã chuyển về lại ổ C...'
@@ -34,7 +47,7 @@ if ($svc) {
 
 # Gỡ chính sách ngủ đông tab trình duyệt do app đặt; chính sách quản trị viên tự đặt thì giữ nguyên.
 # Danh sách mục do app đặt: browser-policies.json (dùng chung với bản portable), bản v0.11.0 còn nằm trong service.json.
-# Khoá phải khớp BrowserCatalog trong ManagerWindows.Core/Monitoring/BrowserTabSleep.cs.
+# Khoá phải khớp Browser::info trong crates/mw-core/src/tab_sleep.rs.
 $policyKeys = @{ Chrome = 'HKLM:\SOFTWARE\Policies\Google\Chrome'; CocCoc = 'HKLM:\SOFTWARE\Policies\CocCoc\Browser'; Brave = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave' }
 $removedPolicies = $false
 foreach ($src in @(@{ File = 'browser-policies.json'; Prop = $null }, @{ File = 'service.json'; Prop = 'BrowserPolicyOwned' })) {

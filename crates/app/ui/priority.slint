@@ -1,0 +1,116 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { Badge, Btn, Card, CardTitle, Check, DataTable, Field, Header, Ico, Line, Muted, Scroller, SettingRow, StatusBar, Table, Txt } from "widgets.slint";
+
+export struct Advice { level: string, tone: int, text: string }
+
+export global Prio {
+    in-out property <bool> enabled;
+    in-out property <string> top;
+    in-out property <bool> allow-high;
+    in-out property <bool> excel;
+    in-out property <string> heavy;
+    in-out property <string> filter;
+    in-out property <bool> only-running: true;
+    in-out property <string> name;
+    in property <[string]> choices;
+    in property <Table> apps;
+    in property <int> app-count;
+    in property <string> summary;
+    in property <Table> managed;
+    in property <int> managed-count;
+    in property <string> excel-status;
+    in property <string> report;
+    in property <string> report-summary;
+    in property <[Advice]> advice;
+    callback save;
+    callback refresh;
+    callback refilter;
+    callback sort(int);
+    callback choose(int, int);
+    callback add;
+    callback pick;
+}
+
+export component PriorityPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Priority");
+        subtitle: Tr.s("Prio_Intro");
+        Btn { kind: primary; text: Tr.s("Btn_Save"); clicked => { Prio.save(); } }
+    }
+    Scroller {
+        Card {
+            CardTitle { text: Tr.s("Prio_Section"); }
+            SettingRow { title: Tr.s("Prio_Enabled"); Check { checked: Prio.enabled; toggled(v) => { Prio.enabled = v; } } }
+            SettingRow { title: Tr.s("Prio_TopN"); Field { width: 72px; mono: true; text <=> Prio.top; } }
+            SettingRow { title: Tr.s("Prio_AllowHigh"); line: false; Check { checked: Prio.allow-high; toggled(v) => { Prio.allow-high = v; } } }
+        }
+        Card {
+            gap: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    CardTitle { text: Tr.s("Prio_PickTitle"); }
+                    Muted { text: Tr.s("Prio_PickDesc"); }
+                }
+                VerticalLayout { alignment: start; Btn { text: Tr.s("Btn_Refresh"); clicked => { Prio.refresh(); } } }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                Field { horizontal-stretch: 1; icon: Icons.search; placeholder: Tr.s("Prio_Search"); text <=> Prio.filter; edited(s) => { Prio.refilter(); } }
+                Check { text: Tr.s("Prio_OnlyRunning"); checked: Prio.only-running; toggled(v) => { Prio.only-running = v; Prio.refilter(); } }
+            }
+            Rectangle {
+                height: 38px + 40px * max(3, min(8, Prio.app-count));
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                clip: true;
+                DataTable { data: Prio.apps; choices: Prio.choices; row-height: 40px; sort(c) => { Prio.sort(c); } action(r, c, k) => { Prio.choose(r, k); } }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Txt { text: Tr.s("Prio_AddLabel"); }
+                Field { horizontal-stretch: 1; mono: true; font-size: 12.5px; placeholder: Tr.s("Prio_AddHint"); text <=> Prio.name; accepted => { Prio.add(); } }
+                Btn { text: Tr.s("Prio_Add"); clicked => { Prio.add(); } }
+            }
+            Muted { text: Prio.summary; font-size: 12px; }
+        }
+        CardTitle { text: Tr.s("Prio_Managed"); }
+        Card {
+            pad: 1px;
+            height: 38px + 36px * max(2, min(8, Prio.managed-count));
+            DataTable { data: Prio.managed; }
+        }
+        Card {
+            CardTitle { text: Tr.s("Excel_Section"); }
+            SettingRow { title: Tr.s("Excel_Enabled"); Check { checked: Prio.excel; toggled(v) => { Prio.excel = v; } } }
+            SettingRow { title: Tr.s("Excel_Threshold"); Field { width: 72px; mono: true; text <=> Prio.heavy; } }
+            HorizontalLayout {
+                padding-top: 14px;
+                spacing: 10px;
+                Ico { text: Icons.document; color: Theme.muted; }
+                Txt { text: Prio.excel-status; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
+                Btn { text: Tr.s("Excel_Analyze"); enabled: !App.states[10].busy; clicked => { Prio.pick(); } }
+            }
+        }
+        if Prio.report != "": Card {
+            gap: 8px;
+            CardTitle { text: Prio.report; wrap: word-wrap; }
+            Muted { text: Prio.report-summary; font-family: Theme.mono; font-size: 12px; }
+            for a in Prio.advice: VerticalLayout {
+                spacing: 10px;
+                Line { }
+                HorizontalLayout {
+                    spacing: 14px;
+                    HorizontalLayout { width: 110px; alignment: start; VerticalLayout { alignment: start; Badge { text: a.level; tone: a.tone; } } }
+                    Txt { text: a.text; wrap: word-wrap; horizontal-stretch: 1; min-width: 0px; }
+                }
+            }
+        }
+    }
+    StatusBar { state: App.states[10]; }
+}

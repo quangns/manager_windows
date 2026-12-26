@@ -1,0 +1,158 @@
+import "../assets/fonts/BeVietnamPro-Regular.ttf";
+import "../assets/fonts/BeVietnamPro-Medium.ttf";
+import "../assets/fonts/BeVietnamPro-SemiBold.ttf";
+import "../assets/fonts/JetBrainsMono-Regular.ttf";
+import "../assets/fonts/JetBrainsMono-Medium.ttf";
+import "../assets/fonts/Icons.ttf";
+import { Palette } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App, Note } from "app.slint";
+import { Cell, Col, Info, Row, Table, Ico, Muted, TipLayer } from "widgets.slint";
+import { Dash, DashboardPage } from "dashboard.slint";
+import { Health, HealthPage } from "health.slint";
+import { Cleanup, CleanupPage, Review, ReviewDialog } from "cleanup.slint";
+import { Suggest, SuggestionsPage } from "suggestions.slint";
+import { DiskUse, DiskUsagePage } from "diskusage.slint";
+import { Reloc, RelocationPage } from "relocation.slint";
+import { Usage, UsagePage } from "usage.slint";
+import { Load, LoadBand, LoadHistoryPage, LoadIncidentRow, LoadPoint } from "loadhistory.slint";
+import { BrowserRow, Hib, HibernationPage } from "hibernation.slint";
+import { Advice, Prio, PriorityPage } from "priority.slint";
+import { HotkeyRow, Swatch, Tool, ToolsPage } from "tools.slint";
+import { Setup, SettingsPage } from "settings.slint";
+import { AlertsDialog, Left, LeftoversDialog, Proc, ProcessesPage } from "processes.slint";
+
+export { App, Tr, Theme, Dash, Health, Cleanup, Review, Suggest, DiskUse, Reloc, Usage, Proc, Left, Load, Hib, BrowserRow, Prio, Advice, Tool, HotkeyRow, Swatch, Setup, Cell, Col, Row, Table, Note, Info }
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    callback clicked;
+    height: 38px;
+    border-radius: 8px;
+    background: selected ? Theme.accent-wash : ta.has-hover ? Theme.raised : transparent;
+    if root.selected: Rectangle { x: 0; width: 3px; height: 18px; border-radius: 2px; background: Theme.accent; }
+    Ico { x: 14px; width: 20px; text: root.icon; color: root.selected ? Theme.accent : Theme.muted; }
+    Text {
+        x: 46px;
+        width: parent.width - 52px;
+        height: 100%;
+        text: root.text;
+        color: root.selected ? Theme.accent : Theme.ink;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    title: Tr.s("App_Title");
+    icon: @image-url("../assets/app.png");
+    preferred-width: 1240px;
+    preferred-height: 800px;
+    min-width: 1000px;
+    min-height: 640px;
+    background: Theme.canvas;
+    default-font-family: "Be Vietnam Pro";
+    default-font-size: 13px;
+    callback tab-changed(int);
+    property <int> tab: App.tab;
+    changed tab => { root.tab-changed(tab); }
+
+    HorizontalLayout {
+        Rectangle {
+            width: 232px;
+            background: Theme.surface;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.hairline; }
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 18px;
+                spacing: 2px;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-bottom: 16px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: center; Image { source: @image-url("../assets/app.png"); width: 28px; height: 28px; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        Text { text: "Manager Windows"; color: Theme.ink; font-size: 14px; font-weight: 600; }
+                        Muted { text: Tr.s("App_Tagline"); font-size: 11.5px; wrap: no-wrap; overflow: elide; }
+                        Text { text: App.edition; color: Theme.muted; font-family: Theme.mono; font-size: 11px; }
+                    }
+                }
+                for item[i] in [
+                    { key: "Tab_Dashboard", icon: Icons.home },
+                    { key: "Tab_Health", icon: Icons.heart-pulse },
+                    { key: "Tab_Cleanup", icon: Icons.broom },
+                    { key: "Tab_Suggestions", icon: Icons.lightbulb },
+                    { key: "Tab_DiskUsage", icon: Icons.data-pie },
+                    { key: "Tab_Relocation", icon: Icons.folder-arrow-right },
+                    { key: "Tab_Usage", icon: Icons.clock },
+                    { key: "Tab_Processes", icon: Icons.desktop-pulse },
+                    { key: "Tab_LoadHistory", icon: Icons.history },
+                    { key: "Tab_Hibernation", icon: Icons.weather-moon },
+                    { key: "Tab_Priority", icon: Icons.flash },
+                    { key: "Tab_Tools", icon: Icons.wrench-screwdriver },
+                    { key: "Tab_Settings", icon: Icons.settings },
+                ]: NavItem {
+                    text: Tr.s(item.key);
+                    icon: item.icon;
+                    selected: App.tab == i;
+                    clicked => { App.tab = i; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 8px;
+                    background: Theme.raised;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        Ico { text: App.service-ok ? Icons.checkmark-circle : Icons.warning; font-size: 14px; color: App.service-ok ? Theme.good : Theme.warning; }
+                        Text { text: App.service; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            VerticalLayout {
+                x: (parent.width - self.width) / 2;
+                width: min(1200px, parent.width);
+                height: 100%;
+                padding-left: 32px;
+                padding-right: 18px;
+                padding-top: 26px;
+                padding-bottom: 12px;
+                if App.tab == 0: DashboardPage { }
+                if App.tab == 1: HealthPage { }
+                if App.tab == 2: CleanupPage { }
+                if App.tab == 3: SuggestionsPage { }
+                if App.tab == 4: DiskUsagePage { }
+                if App.tab == 5: RelocationPage { }
+                if App.tab == 6: UsagePage { }
+                if App.tab == 7: ProcessesPage { }
+                if App.tab == 8: LoadHistoryPage { }
+                if App.tab == 9: HibernationPage { }
+                if App.tab == 10: PriorityPage { }
+                if App.tab == 11: ToolsPage { }
+                if App.tab == 12: SettingsPage { }
+            }
+        }
+    }
+    if Review.open: ReviewDialog { }
+    if Proc.settings: AlertsDialog { }
+    if Left.open: LeftoversDialog { }
+    TipLayer { width: 100%; height: 100%; }
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    property <bool> dark: Theme.dark;
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+}

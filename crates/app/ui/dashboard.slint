@@ -1,0 +1,127 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App, Note } from "app.slint";
+import { Badge, BigNumber, Btn, Card, CardTitle, Header, Ico, Line, Meter, Muted, Num, Overline, Scroller, StatusBar, Txt } from "widgets.slint";
+
+export struct DriveRow { name: string, label: string, free: string, total: string, used: float, tone: int }
+export struct TopApp { name: string, time: string, ratio: float }
+
+export global Dash {
+    in property <DriveRow> system;
+    in property <[DriveRow]> drives;
+    in property <[TopApp]> top;
+    in property <[Note]> notes;
+    in property <string> freed;
+    in property <string> last;
+    in property <string> last-detail;
+    in property <string> active;
+    callback refresh;
+    callback clean;
+}
+
+export component Notes inherits VerticalLayout {
+    in property <[Note]> notes;
+    for n in root.notes: VerticalLayout {
+        HorizontalLayout {
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 10px;
+            VerticalLayout { alignment: start; Ico { text: n.icon; color: n.tone == 0 ? Theme.muted : Theme.ink-of(n.tone); } }
+            Txt { text: n.text; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; }
+            if n.action != "": VerticalLayout { alignment: start; Btn { kind: link; text: n.action; clicked => { App.navigate(n.tab); } } }
+        }
+        Line { }
+    }
+}
+
+component Metric inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <string> detail;
+    vertical-stretch: 1;
+    gap: 4px;
+    Overline { text: root.label; }
+    BigNumber { text: root.value; font-size: self.text.character-count > 12 ? 18px : 26px; overflow: elide; }
+    if root.detail != "": Muted { text: root.detail; }
+    Rectangle { vertical-stretch: 1; }
+}
+
+export component DashboardPage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_Dashboard");
+        subtitle: Tr.s("Dash_Subtitle");
+        Btn { text: Tr.s("Btn_Refresh"); clicked => { Dash.refresh(); } }
+        Btn { kind: primary; text: Tr.s("Dash_QuickClean"); enabled: !App.states[0].busy; clicked => { Dash.clean(); } }
+    }
+    Scroller {
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                gap: 14px;
+                CardTitle { text: Tr.s("Dash_Drives"); }
+                VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        Overline { text: Dash.system.name + " " + Dash.system.label; horizontal-stretch: 1; vertical-alignment: center; }
+                        if Dash.system.tone == 3: Badge { tone: 3; icon: Icons.warning; text: Tr.s("Dash_Warn"); }
+                        if Dash.system.tone == 4: Badge { tone: 4; icon: Icons.error-circle; text: Tr.s("Dash_Low"); }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        BigNumber { text: Dash.system.free; }
+                        VerticalLayout { alignment: end; padding-bottom: 5px; Muted { text: Tr.s("Dash_FreeSuffix"); wrap: no-wrap; } }
+                    }
+                    Muted { text: Tr.s("Dash_Of") + " " + Dash.system.total; }
+                }
+                Meter { height: 10px; value: Dash.system.used; tone: Dash.system.tone; }
+                for d in Dash.drives: HorizontalLayout {
+                    spacing: 14px;
+                    Txt { text: d.name; font-weight: 500; width: 36px; }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { value: d.used; tone: d.tone; } }
+                    Num { text: d.free + " / " + d.total; color: Theme.muted; width: 170px; horizontal-alignment: right; }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: 16px;
+                Metric { label: Tr.s("Dash_TotalFreed"); value: Dash.freed; }
+                Metric { label: Tr.s("Dash_LastCleanup"); value: Dash.last; detail: Dash.last-detail; }
+                Metric { label: Tr.s("Dash_TodayActive"); value: Dash.active; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Card {
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                gap: 12px;
+                CardTitle { text: Tr.s("Dash_TopToday"); }
+                for a in Dash.top: HorizontalLayout {
+                    spacing: 12px;
+                    Txt { text: a.name; width: 150px; overflow: elide; }
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Meter { value: a.ratio; track: false; bar: Theme.chart; } }
+                    Num { text: a.time; color: Theme.muted; min-width: 90px; horizontal-alignment: right; }
+                }
+                if Dash.top.length == 0: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout { alignment: start; Ico { text: Icons.clock; font-size: 28px; color: Theme.muted; } }
+                    Muted { text: Tr.s("Dash_NoAppsToday"); }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Card {
+                horizontal-stretch: 2;
+                preferred-width: 0px;
+                CardTitle { text: Tr.s("Dash_Actions"); }
+                Notes { notes: Dash.notes; }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+    StatusBar { state: App.states[0]; }
+}

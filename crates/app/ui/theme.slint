@@ -1,0 +1,39 @@
+// Bảng màu và cỡ chữ theo docs/design/DESIGN.md.
+export global Theme {
+    in-out property <bool> dark;
+    out property <color> canvas: dark ? #09090B : #FAFAFA;
+    out property <color> surface: dark ? #18181B : #FFFFFF;
+    out property <color> raised: dark ? #27272A : #F4F4F5;
+    out property <color> ink: dark ? #FAFAFA : #18181B;
+    out property <color> muted: dark ? #B4B4BC : #71717A;
+    out property <color> hairline: dark ? #34343A : #E4E4E7;
+    out property <color> accent: dark ? #3FB8A9 : #0F766E;
+    out property <color> fill: #0F766E;
+    out property <color> fill-hover: dark ? #11806F : #115E59;
+    out property <color> fill-pressed: dark ? #0B6B62 : #134E4A;
+    out property <color> accent-wash: dark ? #12302D : #E6F2F1;
+    out property <color> chart: dark ? #2A9D8F : #118F80;
+    out property <color> chart2: dark ? #D9742B : #D9691E;
+    out property <color> good: dark ? #4ADE80 : #15803D;
+    out property <color> good-wash: dark ? #0F2A1A : #DCFCE7;
+    out property <color> warning: dark ? #FBBF24 : #B45309;
+    out property <color> warning-wash: dark ? #2E2109 : #FEF3C7;
+    out property <color> critical: dark ? #F87171 : #B91C1C;
+    out property <color> critical-wash: dark ? #2F1313 : #FEE2E2;
+    out property <string> mono: "JetBrains Mono";
+
+    // 0 thường, 1 phụ, 2 tốt, 3 cảnh báo, 4 nguy hiểm, 5 nhấn
+    public pure function ink-of(tone: int) -> color {
+        return tone == 1 ? muted : tone == 2 ? good : tone == 3 ? warning : tone == 4 ? critical : tone == 5 ? accent : ink;
+    }
+    public pure function wash-of(tone: int) -> color {
+        return tone == 2 ? good-wash : tone == 3 ? warning-wash : tone == 4 ? critical-wash : tone == 5 ? accent-wash : raised;
+    }
+}
+
+// Chữ theo ngôn ngữ đang chọn: Tr.s("Khoá"). Đổi ngôn ngữ thì tăng rev, mọi chữ tự tính lại.
+export global Tr {
+    in-out property <int> rev;
+    pure callback lookup(string, int) -> string;
+    public pure function s(key: string) -> string { return lookup(key, rev); }
+}

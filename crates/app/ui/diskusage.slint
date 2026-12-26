@@ -1,0 +1,113 @@
+import { Theme, Tr } from "theme.slint";
+import { Icons } from "icons.slint";
+import { App } from "app.slint";
+import { BigNumber, Btn, Body, Card, CardTitle, Combo, DataTable, Empty, Field, Header, Meter, Muted, Overline, Segments, StatusBar, Table, Txt } from "widgets.slint";
+
+export global DiskUse {
+    in property <[string]> drives;
+    in-out property <int> drive: -1;
+    in-out property <string> path;
+    in property <bool> ready;
+    in-out property <int> view;
+    in property <string> total;
+    in property <string> files;
+    in property <string> dirs;
+    in property <string> elapsed;
+    in property <string> errors;
+    // Rỗng khi gốc không phải cả ổ.
+    in property <string> drive-text;
+    in property <float> drive-ratio;
+    in property <Table> tree;
+    in property <Table> top;
+    callback pick-drive(int);
+    callback browse;
+    callback scan;
+    callback stop;
+    callback toggle(int);
+    // Thực đơn chuột phải: 0 mở, 1 chép đường dẫn, 2 xoá, 3 quét riêng.
+    callback act(int, int);
+}
+
+component Total inherits Card {
+    in property <string> label;
+    in property <string> value;
+    pad: 14px;
+    gap: 2px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    Overline { text: root.label; }
+    BigNumber { text: root.value; font-size: 21px; }
+}
+
+export component DiskUsagePage inherits VerticalLayout {
+    Header {
+        title: Tr.s("Tab_DiskUsage");
+        subtitle: Tr.s("Disk_Subtitle");
+        if App.states[4].busy: Btn { text: Tr.s("Disk_Stop"); clicked => { DiskUse.stop(); } }
+        Btn { kind: primary; text: Tr.s("Disk_Scan"); enabled: !App.states[4].busy; clicked => { DiskUse.scan(); } }
+    }
+    Body {
+        Card {
+            pad: 14px;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                spacing: 8px;
+                Combo { width: 260px; options: DiskUse.drives; index: DiskUse.drive; selected(i) => { DiskUse.drive = i; DiskUse.pick-drive(i); } }
+                Field { horizontal-stretch: 1; mono: true; font-size: 12.5px; placeholder: Tr.s("Disk_PathHint"); text <=> DiskUse.path; accepted => { DiskUse.scan(); } }
+                Btn { text: Tr.s("Disk_Browse"); clicked => { DiskUse.browse(); } }
+            }
+        }
+        if !DiskUse.ready: Card {
+            vertical-stretch: 1;
+            Empty { icon: Icons.data-pie; text: Tr.s("Disk_Intro"); }
+        }
+        if DiskUse.ready: HorizontalLayout {
+            spacing: 12px;
+            vertical-stretch: 0;
+            Total { label: Tr.s("Disk_Total"); value: DiskUse.total; }
+            Total { label: Tr.s("Disk_Files"); value: DiskUse.files; }
+            Total { label: Tr.s("Disk_Dirs"); value: DiskUse.dirs; }
+            Card {
+                pad: 14px;
+                gap: 6px;
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                if DiskUse.drive-text != "": Meter { value: DiskUse.drive-ratio; }
+                if DiskUse.drive-text != "": Muted { text: DiskUse.drive-text; font-size: 12px; }
+                Muted { text: Tr.s("Disk_Elapsed") + " " + DiskUse.elapsed; font-size: 12px; }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        if DiskUse.ready && DiskUse.errors != "": Muted { text: DiskUse.errors; color: Theme.warning; font-size: 12px; vertical-stretch: 0; }
+        if DiskUse.ready: HorizontalLayout {
+            vertical-stretch: 0;
+            CardTitle { text: DiskUse.view == 0 ? Tr.s("Disk_TreeTitle") : Tr.s("Disk_FilesTitle"); horizontal-stretch: 1; }
+            Segments { options: [Tr.s("Disk_ViewTree"), Tr.s("Disk_ViewFiles")]; index: DiskUse.view; selected(i) => { DiskUse.view = i; } }
+        }
+        if DiskUse.ready && DiskUse.view == 0: Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            DataTable {
+                data: DiskUse.tree;
+                row-height: 30px;
+                menu: [Tr.s("Disk_OpenExplorer"), Tr.s("Disk_CopyPath"), Tr.s("Disk_Recycle"), Tr.s("Disk_ScanHere")];
+                menu-action(r, k) => { DiskUse.act(r, k); }
+                action(r, c, k) => { DiskUse.toggle(r); }
+                opened(r) => { DiskUse.toggle(r); }
+            }
+        }
+        if DiskUse.ready && DiskUse.view == 1: Card {
+            pad: 1px;
+            vertical-stretch: 1;
+            DataTable {
+                data: DiskUse.top;
+                row-height: 44px;
+                menu: [Tr.s("Disk_OpenExplorer"), Tr.s("Disk_CopyPath"), Tr.s("Disk_Recycle")];
+                menu-action(r, k) => { DiskUse.act(r, k); }
+                action(r, c, k) => { DiskUse.act(r, 0); }
+                opened(r) => { DiskUse.act(r, 0); }
+            }
+        }
+    }
+    StatusBar { state: App.states[4]; }
+}

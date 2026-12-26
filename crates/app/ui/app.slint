@@ -1,0 +1,15 @@
+import { TabState } from "widgets.slint";
+
+// Dùng chung cho mọi trang.
+export global App {
+    in property <string> edition;
+    in-out property <int> tab;
+    in property <[TabState]> states;
+    in property <string> service;
+    in property <bool> service-ok;
+    // Tên tab, ví dụ "cleanup".
+    callback navigate(string);
+}
+
+// Một nhận xét/việc nên làm: biểu tượng theo mức, chữ, và nút dẫn tới tab liên quan.
+export struct Note { icon: string, tone: int, text: string, action: string, tab: string }

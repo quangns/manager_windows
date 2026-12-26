@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/mw-core", "crates/mw-win", "crates/service", "crates/app"]
+default-members = ["crates/mw-core", "crates/mw-win", "crates/service", "crates/app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+mw-core = { path = "crates/mw-core" }
+mw-win = { path = "crates/mw-win" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = "0.62"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+
+# Nhỏ và nhẹ là mục tiêu chính của app: ưu tiên dung lượng, vẫn đủ nhanh.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Dùng khi phát triển: build lại nhanh.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
