@@ -39,6 +39,9 @@ impl Copier for PartialCopier {
         std::fs::create_dir_all(to)?;
         std::fs::write(join(to, "partial"), "x")
     }
+    fn mirror(&self, from: &str, to: &str, ct: &mw_core::util::Cancel) -> io::Result<()> {
+        self.copy(from, to, ct)
+    }
 }
 
 struct Fx {
@@ -100,6 +103,45 @@ fn rollback_after_completion_restores_original() {
     assert_eq!(r.state, RelocationState::RolledBack);
     assert!(f.links.target(&f.src).is_none() && exists(f.src("msg.db")));
     assert!(!exists(&r.backup) && !exists(&r.target));
+}
+
+#[test]
+fn rollback_keeps_what_the_app_wrote_after_the_move() {
+    let f = Fx::new();
+    let mut r = f.record();
+    f.run(&mut r).unwrap();
+    // App chạy qua liên kết: thêm, sửa và xoá file.
+    std::fs::write(join(&f.src, "moi.txt"), "tin nhắn mới").unwrap();
+    std::fs::write(join(&f.src, "msg.db"), vec![9u8; 1500]).unwrap();
+    std::fs::remove_file(join(&f.src, "files/photo.jpg")).unwrap();
+    f.rollback(&mut r);
+    assert_eq!(r.state, RelocationState::RolledBack);
+    assert!(f.links.target(&f.src).is_none());
+    assert_eq!(std::fs::read_to_string(join(&f.src, "moi.txt")).unwrap(), "tin nhắn mới");
+    assert_eq!(std::fs::read(join(&f.src, "msg.db")).unwrap(), vec![9u8; 1500]);
+    assert!(!std::path::Path::new(&join(&f.src, "files/photo.jpg")).exists());
+    assert!(!std::path::Path::new(&r.target).exists() && !std::path::Path::new(&r.backup).exists());
+}
+
+#[test]
+fn failed_rollback_leaves_the_moved_data_in_use() {
+    let f = Fx::new();
+    let mut r = f.record();
+    f.run(&mut r).unwrap();
+    std::fs::write(join(&f.src, "moi.txt"), "mới").unwrap();
+    assert!(f.with(&PartialCopier, |e| e.rollback(&mut r, &ct())).is_err());
+    assert_eq!(std::fs::read_to_string(join(&f.src, "moi.txt")).unwrap(), "mới"); // vẫn đọc qua liên kết
+    f.rollback(&mut r);
+    assert_eq!(std::fs::read_to_string(join(&f.src, "moi.txt")).unwrap(), "mới");
+
+    // Ổ đích trống trơn (gắn nhầm ổ, bị format): không được làm trống luôn bản backup.
+    let f = Fx::new();
+    let mut r = f.record();
+    f.run(&mut r).unwrap();
+    std::fs::remove_dir_all(&r.target).unwrap();
+    std::fs::create_dir_all(&r.target).unwrap();
+    f.rollback(&mut r);
+    assert_eq!(std::fs::read(join(&f.src, "msg.db")).unwrap().len(), 1000);
 }
 
 #[test]

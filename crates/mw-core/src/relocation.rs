@@ -66,6 +66,8 @@ pub trait Volumes {
 
 pub trait Copier {
     fn copy(&self, from: &str, to: &str, ct: &Cancel) -> io::Result<()>;
+    /// Làm `to` giống hệt `from`: chép file mới và file đã sửa, xoá file thừa. Lỗi giữa chừng thì `from` vẫn nguyên.
+    fn mirror(&self, from: &str, to: &str, ct: &Cancel) -> io::Result<()>;
 }
 
 #[derive(Clone, Debug)]
@@ -322,14 +324,23 @@ impl Engine<'_> {
 
     /// Đưa data về chỗ cũ, gỡ junction. Dựa vào hiện trạng ổ đĩa nên an toàn với mọi trạng thái.
     pub fn rollback(&self, r: &mut RelocationRecord, ct: &Cancel) -> io::Result<()> {
-        if self.links.target(&r.source).is_some() {
+        let linked = self.links.target(&r.source).is_some();
+        if is_dir(&r.backup) {
+            if !linked && is_dir(&r.source) {
+                return Err(err(format!("Chỗ cũ {} đã có thư mục thật, không ghi đè. Hãy kiểm tra thủ công.", r.source)));
+            }
+            // Từ lúc chuyển, app ghi dữ liệu mới vào đích còn backup đứng yên: đưa phần mới vào backup trước đã.
+            // Junction gỡ sau cùng nên lỗi ở bước này (hết chỗ, file đang mở) thì app vẫn chạy bình thường ở ổ đích.
+            // Đích trống trơn (gắn nhầm ổ, bị format) thì giữ nguyên backup.
+            if walker::measure(&r.target, ct).1 > 0 {
+                self.copier.mirror(&r.target, &r.backup, ct)?;
+                verify(&r.target, &r.backup, ct)?;
+            }
+        }
+        if linked {
             self.links.remove(&r.source)?;
         }
         if is_dir(&r.backup) {
-            // Còn backup: chỉ cần đổi tên lại, bản ở đích bỏ đi.
-            if is_dir(&r.source) {
-                return Err(err(format!("Chỗ cũ {} đã có thư mục thật, không ghi đè. Hãy kiểm tra thủ công.", r.source)));
-            }
             std::fs::rename(&r.backup, &r.source)?;
             walker::delete_tree(&r.target)?;
         } else if !is_dir(&r.source) {
@@ -424,5 +435,10 @@ impl Copier for PlainCopier {
             }
         }
         Ok(())
+    }
+
+    fn mirror(&self, from: &str, to: &str, ct: &Cancel) -> io::Result<()> {
+        walker::delete_tree(to)?;
+        self.copy(from, to, ct)
     }
 }

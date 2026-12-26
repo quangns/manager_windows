@@ -91,6 +91,7 @@ fn moves_a_folder_behind_a_junction_and_back() {
     assert_eq!(files::Junctions.target(&source), None);
     assert_eq!(std::fs::read_to_string(&inside).unwrap(), "chúc mừng năm mới");
     assert!(nested.join("mới.txt").exists());
+    assert!(!Path::new(&r.target).exists() && !Path::new(&r.backup).exists());
 }
 
 #[test]
@@ -132,7 +133,7 @@ fn hibernates_and_wakes_a_process() {
 #[test]
 fn lowers_and_restores_priority() {
     let p = Busy::new();
-    assert_eq!(priority::query(p.pid()).0, Some(Level::Normal));
+    assert!(priority::set(p.pid(), Level::Normal, false, false)); // tiến trình con có thể thừa kế mức thấp của trình chạy test
     assert!(priority::set(p.pid(), Level::BelowNormal, true, false));
     let (level, eco) = priority::query(p.pid());
     assert_eq!(level, Some(Level::BelowNormal));
@@ -148,8 +149,9 @@ fn lists_processes() {
     assert_eq!(process::path(me.pid).unwrap().to_lowercase(), std::env::current_exe().unwrap().to_string_lossy().to_lowercase());
     assert!(process::command_line(me.pid).unwrap().to_lowercase().contains("windows"));
     let mut s = process::Sampler::default();
-    s.sample();
     let busy = Busy::new();
+    s.sample();
+    sleep(Duration::from_secs(1));
     let found = s.sample().into_iter().find(|x| x.pid == busy.pid()).unwrap();
     assert!(found.cpu > 0.0);
 }

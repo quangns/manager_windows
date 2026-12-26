@@ -110,38 +110,46 @@ pub struct Robocopy;
 
 impl Copier for Robocopy {
     fn copy(&self, from: &str, to: &str, ct: &Cancel) -> io::Result<()> {
-        use std::process::{Command, Stdio};
-        let mut child = Command::new("robocopy.exe")
-            .args([from, to, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:1", "/W:1", "/MT:8", "/NFL", "/NDL", "/NP", "/NJH"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let mut out = child.stdout.take().unwrap();
-        let reader = std::thread::spawn(move || {
-            let mut b = vec![];
-            let _ = io::Read::read_to_end(&mut out, &mut b);
-            b
-        });
-        let status = loop {
-            if let Some(s) = child.try_wait()? {
-                break s;
-            }
-            if ct.is_set() {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "Đã huỷ"));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        };
-        let out = reader.join().unwrap_or_default();
-        match status.code() {
-            Some(c) if c < 8 => Ok(()), // mã thoát robocopy >= 8 là có lỗi
-            c => {
-                let detail = String::from_utf8_lossy(&out);
-                let sep = if detail.trim().is_empty() { "" } else { ": " };
-                Err(io::Error::other(format!("robocopy lỗi (mã {}){sep}{}", c.unwrap_or(-1), detail.trim())))
-            }
+        robocopy(from, to, &[], ct)
+    }
+    fn mirror(&self, from: &str, to: &str, ct: &Cancel) -> io::Result<()> {
+        robocopy(from, to, &["/PURGE"], ct)
+    }
+}
+
+fn robocopy(from: &str, to: &str, extra: &[&str], ct: &Cancel) -> io::Result<()> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("robocopy.exe")
+        .args([from, to, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:1", "/W:1", "/MT:8", "/NFL", "/NDL", "/NP", "/NJH"])
+        .args(extra)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut out = child.stdout.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut b = vec![];
+        let _ = io::Read::read_to_end(&mut out, &mut b);
+        b
+    });
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        if ct.is_set() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "Đã huỷ"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    let out = reader.join().unwrap_or_default();
+    match status.code() {
+        Some(c) if c < 8 => Ok(()), // mã thoát robocopy >= 8 là có lỗi
+        c => {
+            let detail = String::from_utf8_lossy(&out);
+            let sep = if detail.trim().is_empty() { "" } else { ": " };
+            Err(io::Error::other(format!("robocopy lỗi (mã {}){sep}{}", c.unwrap_or(-1), detail.trim())))
         }
     }
 }
