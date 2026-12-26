@@ -1,10 +1,11 @@
 //! Sức khỏe máy: điểm và nhận xét, nhiệt độ, app làm nóng máy, cấu hình, pin, ổ cứng, độ ổn định, đo tốc độ ổ.
 use super::*;
 use crate::bridge::{Thermal, service};
+use crate::fragmentation;
 use crate::texts::number;
 use mw_core::health::*;
 use mw_core::i18n::{age, duration, fs};
-use mw_core::ipc::{DriveLetter, cmd as ipc_cmd};
+use mw_core::ipc::cmd as ipc_cmd;
 use mw_core::thermal::{self, HeatSource, ThermalSnapshot};
 use mw_core::util::*;
 use mw_win::{disk_speed, files, hardware, meters, process, sys};
@@ -393,7 +394,7 @@ impl HealthTab {
         self.ctx.status(TAB, f("Health_Speed_Running", &[("drive", &running)]));
     }
 
-    /// Đo độ phân mảnh của ổ đang chọn. App thường không đủ quyền thì nhờ dịch vụ nền.
+    /// Đo độ phân mảnh của ổ đang chọn.
     fn analyze(self: &Rc<Self>) {
         let win = self.ctx.win();
         let g = win.global::<Health>();
@@ -401,12 +402,8 @@ impl HealthTab {
         let Some(letter) = drive.chars().next() else { return };
         g.set_analyzing(true);
         g.set_fragmentation("".into());
-        let job = move |_: &Host| {
-            let own = hardware::fragmentation(letter);
-            if own.code != Fragmentation::ACCESS_DENIED { own } else { service(ipc_cmd::ANALYZE_FRAGMENTATION, DriveLetter { drive: letter }).unwrap_or(own) }
-        };
         let (me, name) = (self.clone(), drive.clone());
-        self.ctx.run(TAB, job, move |r| {
+        self.ctx.run(TAB, move |_| fragmentation::measure(letter), move |r| {
             let win = me.ctx.win();
             let g = win.global::<Health>();
             g.set_analyzing(false);
@@ -417,7 +414,6 @@ impl HealthTab {
                 (format!("{} {}", f("Health_Frag_Result", &args), t(&format!("Health_Frag_{advice}"))), if matches!(advice, "high" | "maybe") { tone::WARN } else { tone::NORMAL })
             } else {
                 let key = match r.code {
-                    Fragmentation::ACCESS_DENIED if me.ctx.host.portable => "Health_Frag_E_AdminPortable",
                     Fragmentation::ACCESS_DENIED => "Health_Frag_E_Admin",
                     Fragmentation::NOT_SUPPORTED => "Health_Frag_E_Unsupported",
                     Fragmentation::DIRTY => "Health_Frag_E_Dirty",
@@ -435,7 +431,8 @@ impl HealthTab {
             }
             f(if done { "Health_Frag_Done" } else { "Health_Frag_Failed" }, &[("drive", &name)])
         });
-        self.ctx.status(TAB, f("Health_Frag_Running", &[("drive", &drive)]));
+        let asks = self.ctx.host.portable && !sys::is_elevated();
+        self.ctx.status(TAB, f(if asks { "Health_Frag_RunningAdmin" } else { "Health_Frag_Running" }, &[("drive", &drive)]));
     }
 
     /// Báo cáo dạng chữ để gửi thợ / bộ phận IT.

@@ -121,6 +121,12 @@ Start-Sleep -Seconds 5
 Screenshot 'portable'
 Check (Test-Path "$folder\data\data.db") 'bản portable lưu dữ liệu cạnh exe'
 Check (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ManagerWindows -ErrorAction SilentlyContinue)) 'bản portable không tự đăng ký chạy cùng Windows'
+# Bản portable đo phân mảnh bằng cách mở lại chính nó với quyền Admin: thử phần chạy sau khi đã được cấp quyền.
+'{"drive":"C"}' | Set-Content "$work\ask.json" -Encoding ascii
+$helper = Start-Process "$folder\ManagerWindows.App.exe" -ArgumentList '--fragmentation', "$work\ask.json", "$work\answer.json" -PassThru -Wait
+Check ($helper.ExitCode -eq 0) 'bản portable chạy phần đo phân mảnh rồi tự thoát'
+$fragmentation = (Get-Content "$work\answer.json" -Raw | ConvertFrom-Json).Ok
+Check ($fragmentation.code -eq 0 -and $fragmentation.files -gt 1000) 'bản portable đo được độ phân mảnh'
 [void][Threading.EventWaitHandle]::OpenExisting('Local\ManagerWindows.App.Exit').Set()
 Check (Wait-Until { (App-Processes).Count -eq 0 } 15) 'bản portable tự thoát khi được yêu cầu'
 Show-Logs "$folder\data"

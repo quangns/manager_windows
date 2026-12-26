@@ -4,7 +4,7 @@ members = ["crates/mw-core", "crates/mw-win", "crates/service", "crates/app"]
 default-members = ["crates/mw-core", "crates/mw-win", "crates/service", "crates/app"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 license = "MIT"
 

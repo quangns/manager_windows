@@ -57,7 +57,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 - **Cấu hình máy:** hãng, model, số serial, CPU (nhân/luồng/xung), RAM (dung lượng, loại DDR, bus, số khe), card đồ hoạ (VRAM), màn hình, bo mạch chủ, BIOS, phiên bản Windows.
 - **Pin laptop:** độ chai so với lúc mới (dung lượng thiết kế và dung lượng sạc đầy), số chu kỳ sạc, mức pin, thời gian dùng còn lại.
 - **Ổ cứng:** loại (NVMe / SATA SSD / HDD), tình trạng Windows báo, nhiệt độ, độ mòn, số giờ đã chạy, lỗi đọc/ghi (SMART).
-- **Đo độ phân mảnh** từng ổ, kèm lời khuyên theo loại ổ (HDD phân mảnh trên 10% nên chống phân mảnh, SSD thì không cần) và nút mở Tối ưu hóa ổ đĩa của Windows. Chỉ phân tích, không sắp xếp lại file. Cần dịch vụ nền hoặc quyền Admin.
+- **Đo độ phân mảnh** từng ổ, kèm lời khuyên theo loại ổ (HDD phân mảnh trên 10% nên chống phân mảnh, SSD thì không cần) và nút mở Tối ưu hóa ổ đĩa của Windows. Chỉ phân tích, không sắp xếp lại file. Bản cài đặt đo qua dịch vụ nền; bản portable hỏi quyền Admin khi bấm Đo.
 - **Độ ổn định 30 ngày:** số lần màn hình xanh, tắt máy đột ngột, lỗi phần cứng (WHEA), lỗi ổ đĩa trong nhật ký Windows.
 - **Nhiệt độ CPU / GPU** cập nhật mỗi 2 giây, kèm **danh sách app đang ngốn CPU / GPU** để biết cái gì làm nóng máy. Mini monitor cũng hiện nhiệt độ cạnh % CPU / GPU. Nhiệt độ GPU (NVIDIA, AMD) đọc được ngay; nhiệt độ CPU cần dịch vụ nền (bản cài đặt) hoặc chạy quyền Admin, và cần cài driver [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) (miễn phí, có chữ ký số).
 - **Hiệu năng:** CPU và RAM theo thời gian thực, thời gian chạy liên tục, số app khởi động cùng Windows, **đo tốc độ đọc/ghi ổ** (bỏ qua bộ nhớ đệm).
