@@ -702,7 +702,7 @@
   "Health_Frag_Running": "Analyzing drive {drive}…",
   "Health_Frag_Done": "Finished checking fragmentation on drive {drive}.",
   "Health_Frag_Failed": "Couldn't check fragmentation on drive {drive}.",
-  "Health_Frag_Result": "Drive {drive} is {pct}% fragmented ({count} of {total} files are split).",
+  "Health_Frag_Result": "{pct}% of the space used on drive {drive} is fragmented, {count} of {total} files are split.",
   "Health_Frag_ssd": "This is an SSD, so fragmentation barely affects speed and it doesn't need defragmenting.",
   "Health_Frag_low": "That's low, nothing to do.",
   "Health_Frag_high": "That's high for a hard drive: open Windows Optimize Drives and choose Optimize.",

@@ -45,7 +45,7 @@ pub struct DiskReliability {
 #[serde(default, rename_all = "camelCase")]
 pub struct Fragmentation {
     pub code: u32,
-    /// % file bị phân mảnh, cùng con số Windows dùng để quyết định có nên chống phân mảnh.
+    /// % dung lượng bị phân mảnh, cùng con số `defrag /A` báo (tài liệu của Microsoft ghi là % số file nhưng không phải).
     pub percent: i32,
     pub fragmented_files: i64,
     pub files: i64,

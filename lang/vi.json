@@ -702,7 +702,7 @@
   "Health_Frag_Running": "Đang phân tích ổ {drive}…",
   "Health_Frag_Done": "Đã đo xong độ phân mảnh ổ {drive}.",
   "Health_Frag_Failed": "Chưa đo được độ phân mảnh ổ {drive}.",
-  "Health_Frag_Result": "Ổ {drive} phân mảnh {pct}% ({count} trên {total} file bị chia mảnh).",
+  "Health_Frag_Result": "Ổ {drive} phân mảnh {pct}% dung lượng, {count} trong {total} file bị chia mảnh.",
   "Health_Frag_ssd": "Đây là SSD nên phân mảnh gần như không làm chậm máy, không cần chống phân mảnh.",
   "Health_Frag_low": "Mức thấp, chưa cần làm gì.",
   "Health_Frag_high": "Mức cao với ổ HDD: nên mở Tối ưu hóa ổ đĩa của Windows và bấm Tối ưu hóa.",

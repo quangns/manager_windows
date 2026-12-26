@@ -187,6 +187,13 @@ fn measures_fragmentation() {
     println!("{r:?}");
     assert_eq!(r.code, Fragmentation::OK);
     assert!((0..=100).contains(&r.percent) && r.files > 1000 && r.fragmented_files <= r.files);
+    // Phải khớp công cụ của Windows: "Total fragmented space = 33%". Chênh 1% vì test khác đang ghi file.
+    let out = Command::new("defrag.exe").args(["C:", "/A"]).output().unwrap().stdout;
+    let text: String = out.iter().filter(|b| **b != 0).map(|b| *b as char).collect();
+    println!("{text}");
+    let line = text.lines().find(|l| l.contains("Total fragmented space")).expect("defrag.exe không báo số liệu");
+    let expected: i32 = line.chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap();
+    assert!((r.percent - expected).abs() <= 1, "{} khác {expected}", r.percent);
     assert_eq!(hardware::fragmentation('\'').code, Fragmentation::NOT_SUPPORTED);
 }
 
