@@ -91,7 +91,7 @@ Screenshot 'capture'
 Start-Sleep -Seconds 1
 Check ((Agent-Process).ProcessId -eq $agent) 'phần chạy ngầm vẫn chạy sau khi chụp màn hình'
 
-Copy-Item (Join-Path $data 'config.json') $Out
+Check (Test-Path (Join-Path $data 'data.db')) 'bản cài đặt lưu dữ liệu trong LocalAppData'
 Show-Logs $data
 Show-Logs $serviceData
 
@@ -108,7 +108,7 @@ Start-Process "$folder\ManagerWindows.App.exe"
 Check (Wait-Until { Window-Process } 20) 'bản portable mở được cửa sổ'
 Start-Sleep -Seconds 5
 Screenshot 'portable'
-Check (Test-Path "$folder\data\config.json") 'bản portable lưu dữ liệu cạnh exe'
+Check (Test-Path "$folder\data\data.db") 'bản portable lưu dữ liệu cạnh exe'
 Check (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ManagerWindows -ErrorAction SilentlyContinue)) 'bản portable không tự đăng ký chạy cùng Windows'
 [void][Threading.EventWaitHandle]::OpenExisting('Local\ManagerWindows.App.Exit').Set()
 Check (Wait-Until { (App-Processes).Count -eq 0 } 15) 'bản portable tự thoát khi được yêu cầu'
