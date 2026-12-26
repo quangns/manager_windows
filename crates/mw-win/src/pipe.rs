@@ -81,9 +81,9 @@ pub fn call(pipe: &str, req: &Request, timeout: Duration, connect_error: &str) -
 
 pub const NO_SERVICE: &str = "Không kết nối được service ManagerWindows";
 
-/// Gọi dịch vụ nền. Lệnh dọn rác hệ thống có thể chạy lâu.
+/// Gọi dịch vụ nền. Lệnh dọn rác hệ thống và đo phân mảnh có thể chạy lâu.
 pub fn call_service(req: &Request) -> Response {
-    let minutes = if req.command == ipc::cmd::RUN_SYSTEM_CLEANUP { 30 } else { 2 };
+    let minutes = if matches!(req.command.as_str(), ipc::cmd::RUN_SYSTEM_CLEANUP | ipc::cmd::ANALYZE_FRAGMENTATION) { 30 } else { 2 };
     call(ipc::SERVICE_PIPE, req, Duration::from_secs(minutes * 60), NO_SERVICE)
 }
 

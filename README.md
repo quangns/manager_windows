@@ -13,7 +13,7 @@
 - **Chụp màn hình** kiểu Lightshot.
 - **Ngủ đông app** và **ngủ đông tab trình duyệt** (Chrome, Cốc Cốc, Brave) không dùng, **ưu tiên CPU** cho app hay dùng, xử lý **file Excel nặng**.
 - **Mini monitor** CPU / GPU / RAM / ổ đĩa luôn hiện trên cùng.
-- **Kiểm tra sức khỏe máy**: cấu hình, độ chai pin, tình trạng ổ cứng (SMART), màn hình xanh, đo tốc độ ổ.
+- **Kiểm tra sức khỏe máy**: cấu hình, độ chai pin, tình trạng ổ cứng (SMART), độ phân mảnh, màn hình xanh, đo tốc độ ổ.
 
 Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu chỉ lưu trên máy, không gửi đi đâu.
 
@@ -57,6 +57,7 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
 - **Cấu hình máy:** hãng, model, số serial, CPU (nhân/luồng/xung), RAM (dung lượng, loại DDR, bus, số khe), card đồ hoạ (VRAM), màn hình, bo mạch chủ, BIOS, phiên bản Windows.
 - **Pin laptop:** độ chai so với lúc mới (dung lượng thiết kế và dung lượng sạc đầy), số chu kỳ sạc, mức pin, thời gian dùng còn lại.
 - **Ổ cứng:** loại (NVMe / SATA SSD / HDD), tình trạng Windows báo, nhiệt độ, độ mòn, số giờ đã chạy, lỗi đọc/ghi (SMART).
+- **Đo độ phân mảnh** từng ổ, kèm lời khuyên theo loại ổ (HDD phân mảnh trên 10% nên chống phân mảnh, SSD thì không cần) và nút mở Tối ưu hóa ổ đĩa của Windows. Chỉ phân tích, không sắp xếp lại file. Cần dịch vụ nền hoặc quyền Admin.
 - **Độ ổn định 30 ngày:** số lần màn hình xanh, tắt máy đột ngột, lỗi phần cứng (WHEA), lỗi ổ đĩa trong nhật ký Windows.
 - **Nhiệt độ CPU / GPU** cập nhật mỗi 2 giây, kèm **danh sách app đang ngốn CPU / GPU** để biết cái gì làm nóng máy. Mini monitor cũng hiện nhiệt độ cạnh % CPU / GPU. Nhiệt độ GPU (NVIDIA, AMD) đọc được ngay; nhiệt độ CPU cần dịch vụ nền (bản cài đặt) hoặc chạy quyền Admin, và cần cài driver [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) (miễn phí, có chữ ký số).
 - **Hiệu năng:** CPU và RAM theo thời gian thực, thời gian chạy liên tục, số app khởi động cùng Windows, **đo tốc độ đọc/ghi ổ** (bỏ qua bộ nhớ đệm).
@@ -283,7 +284,7 @@ ManagerWindows.App.exe (Rust, quyền người dùng)
  └─ named pipe ──► ManagerWindows.Service.exe (Windows Service, quyền SYSTEM)
                     ├─ dọn rác hệ thống theo lịch (Windows\Temp, SoftwareDistribution, WER…)
                     ├─ đếm số lần mở app (WMI Win32_ProcessStartTrace)
-                    ├─ đọc SMART ổ cứng và nhiệt độ CPU
+                    ├─ đọc SMART, đo phân mảnh ổ cứng, nhiệt độ CPU
                     └─ đặt ưu tiên cho process chạy quyền admin
 ```
 
@@ -340,7 +341,7 @@ App không chạy được qua junction (Outlook, OneDrive, WSL…) thì đặt 
 
 **Manager Windows** is a free, all-in-one system utility for **Windows 10 and Windows 11 (x64)**, with a Vietnamese/English UI:
 
-- **PC health check:** 0–100 health score; full specs (CPU, RAM type/speed/slots, GPU with VRAM, motherboard, BIOS, serial); laptop battery wear and charge cycles; drive health, temperature, wear and power-on hours (SMART); blue screens, unexpected shutdowns and hardware errors in the last 30 days; CPU/GPU temperatures with the apps using the most CPU/GPU (CPU temperature needs the PawnIO driver); live CPU/RAM, startup apps and a cache-bypassing drive speed test. One click copies a text report.
+- **PC health check:** 0–100 health score; full specs (CPU, RAM type/speed/slots, GPU with VRAM, motherboard, BIOS, serial); laptop battery wear and charge cycles; drive health, temperature, wear and power-on hours (SMART); per-drive fragmentation check; blue screens, unexpected shutdowns and hardware errors in the last 30 days; CPU/GPU temperatures with the apps using the most CPU/GPU (CPU temperature needs the PawnIO driver); live CPU/RAM, startup apps and a cache-bypassing drive speed test. One click copies a text report.
 - **Junk file cleaner:** temp files, Windows Update cache, browser/Teams/Zalo cache, crash dumps. Scheduled cleaning, always with a dry run first.
 - **Free up C: drive:**
   - **Disk space analyzer** like TreeSize/WinDirStat.

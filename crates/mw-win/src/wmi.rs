@@ -1,10 +1,10 @@
-//! Truy vấn WMI gọn nhẹ (chỉ đọc).
+//! Truy vấn và gọi hàm WMI gọn nhẹ.
 use crate::Result;
 use std::collections::HashMap;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Variant::*;
 use windows::Win32::System::Wmi::*;
-use windows::core::{BSTR, HSTRING};
+use windows::core::{BSTR, HSTRING, Interface};
 
 /// Bật COM cho luồng hiện tại (gọi nhiều lần vô hại).
 pub fn init_com() {
@@ -71,11 +71,38 @@ pub fn query(scope: &str, columns: &[&'static str], class: &str) -> Vec<Row> {
         let flags = WBEM_GENERIC_FLAG_TYPE(WBEM_FLAG_FORWARD_ONLY.0 | WBEM_FLAG_RETURN_IMMEDIATELY.0);
         let rows = unsafe { connect(scope)?.ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), flags, None)? };
         while let Some(o) = next(&rows, 15_000) {
-            out.push(Row(columns.iter().filter_map(|c| Some((*c, get(&o, c)?))).collect()));
+            out.push(row(&o, columns));
         }
         Ok(())
     })();
     out
+}
+
+fn row(o: &IWbemClassObject, columns: &[&'static str]) -> Row {
+    Row(columns.iter().filter_map(|c| Some((*c, get(o, c)?))).collect())
+}
+
+/// Gọi hàm không tham số của đối tượng đầu tiên khớp `wql`, đợi tới khi xong.
+/// Trả mã `ReturnValue` và các cột của đối tượng nằm trong tham số ra `out`.
+pub fn call(scope: &str, wql: &str, method: &str, out: &str, columns: &[&'static str]) -> Result<(u32, Row)> {
+    let services = connect(scope)?;
+    let flags = WBEM_GENERIC_FLAG_TYPE(WBEM_FLAG_FORWARD_ONLY.0 | WBEM_FLAG_RETURN_IMMEDIATELY.0);
+    unsafe {
+        let rows = services.ExecQuery(&BSTR::from("WQL"), &BSTR::from(wql), flags, None)?;
+        let missing = || windows::core::Error::from_hresult(windows::core::HRESULT(WBEM_E_NOT_FOUND.0));
+        let Some(Value::Str(path)) = next(&rows, 15_000).and_then(|o| get(&o, "__RELPATH")) else { return Err(missing()) };
+        let mut result = None;
+        services.ExecMethod(&BSTR::from(path), &BSTR::from(method), Default::default(), None, None, Some(&mut result), None)?;
+        let result = result.ok_or_else(missing)?;
+        let code = match get(&result, "ReturnValue") {
+            Some(Value::Int(c)) => c as u32,
+            _ => return Err(missing()),
+        };
+        let mut v = VARIANT::default();
+        let _ = result.Get(&HSTRING::from(out), 0, &mut v, None, None);
+        let inner = if v.vt() == VT_UNKNOWN { v.Anonymous.Anonymous.Anonymous.punkVal.as_ref().and_then(|u| u.cast::<IWbemClassObject>().ok()) } else { None };
+        Ok((code, inner.map_or_else(|| Row(HashMap::new()), |o| row(&o, columns))))
+    }
 }
 
 fn next(rows: &IEnumWbemClassObject, ms: i32) -> Option<IWbemClassObject> {

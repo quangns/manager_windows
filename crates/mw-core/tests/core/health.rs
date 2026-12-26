@@ -129,3 +129,11 @@ fn heat_sources_group_by_name_and_include_gpu() {
     assert_eq!(top.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["game", "chrome"]);
     assert_eq!((top[1].processes, top[1].cpu, top[1].gpu), (2, 21.0, 4.0));
 }
+
+#[test]
+fn fragmentation_advice_depends_on_the_drive_type() {
+    let f = |percent| Fragmentation { percent, ..Default::default() };
+    assert_eq!(f(60).advice("SSD"), "ssd");
+    assert_eq!((f(10).advice("HDD"), f(11).advice("HDD")), ("low", "high"));
+    assert_eq!((f(3).advice("Unknown"), f(40).advice("")), ("low", "maybe"));
+}

@@ -40,6 +40,41 @@ pub struct DiskReliability {
     pub write_errors_uncorrected: Option<i64>,
 }
 
+/// Độ phân mảnh file của một ổ (Win32_Volume.DefragAnalysis). `code` khác 0 là không đo được, xem [`Fragmentation::OK`].
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Fragmentation {
+    pub code: u32,
+    /// % dung lượng bị phân mảnh, cùng con số `defrag /A` báo (tài liệu của Microsoft ghi là % số file nhưng không phải).
+    pub percent: i32,
+    pub fragmented_files: i64,
+    pub files: i64,
+}
+
+impl Fragmentation {
+    pub const OK: u32 = 0;
+    pub const ACCESS_DENIED: u32 = 1;
+    pub const NOT_SUPPORTED: u32 = 2;
+    pub const DIRTY: u32 = 3;
+    pub const BUSY: u32 = 8;
+    pub const UNKNOWN: u32 = 11;
+
+    pub fn failed(code: u32) -> Self {
+        Fragmentation { code, ..Default::default() }
+    }
+
+    /// Lời khuyên theo loại ổ: ssd (không cần chống phân mảnh) | low | high | maybe (cao nhưng không rõ loại ổ).
+    /// Ngưỡng 10% là ngưỡng của Windows.
+    pub fn advice(&self, media: &str) -> &'static str {
+        match media {
+            "SSD" => "ssd",
+            _ if self.percent <= 10 => "low",
+            "HDD" => "high",
+            _ => "maybe",
+        }
+    }
+}
+
 /// Một ổ vật lý. media: SSD | HDD | Unknown. health: Healthy | Warning | Unhealthy | Unknown.
 #[derive(Clone, Debug, Default)]
 pub struct DiskReport {

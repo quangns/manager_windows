@@ -25,6 +25,8 @@ pub mod cmd {
     pub const SET_BROWSER_TAB_SLEEP: &str = "set-browser-tab-sleep";
     /// Chỉ số SMART của ổ: chỉ đọc, cần quyền admin.
     pub const GET_DISK_RELIABILITY: &str = "get-disk-reliability";
+    /// Đo độ phân mảnh của một ổ: chỉ đọc, cần quyền admin, ổ HDD lớn có thể mất nhiều phút.
+    pub const ANALYZE_FRAGMENTATION: &str = "analyze-fragmentation";
     /// Nhiệt độ CPU (cần quyền admin + driver PawnIO). Chỉ đọc.
     pub const GET_TEMPERATURES: &str = "get-temperatures";
 }
@@ -157,6 +159,11 @@ pub struct TrimResult {
     pub trimmed: i32,
     pub failed: i32,
     pub standby_purged: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DriveLetter {
+    pub drive: char,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

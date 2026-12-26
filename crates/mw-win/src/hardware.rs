@@ -1,6 +1,6 @@
 //! Cấu hình máy, pin, ổ cứng, nhật ký lỗi của Windows. Mỗi phần đọc riêng, lỗi phần nào trả rỗng phần đó. Chỉ đọc.
 use crate::reg::{self, LOCAL_MACHINE};
-use crate::wmi::{Row, query};
+use crate::wmi::{self, Row, query};
 use crate::{Wide, sys};
 use chrono::NaiveDateTime;
 use mw_core::health::*;
@@ -263,6 +263,26 @@ pub fn reliability() -> Vec<DiskReliability> {
             })
         })
         .collect()
+}
+
+/// Đo độ phân mảnh của ổ `drive` (chữ cái A–Z). Chỉ phân tích, không sắp xếp lại file. Cần quyền admin.
+pub fn fragmentation(drive: char) -> Fragmentation {
+    if !drive.is_ascii_alphabetic() {
+        return Fragmentation::failed(Fragmentation::NOT_SUPPORTED);
+    }
+    let wql = format!("SELECT * FROM Win32_Volume WHERE DriveLetter = '{}:'", drive.to_ascii_uppercase());
+    let cols = ["FilePercentFragmentation", "TotalFragmentedFiles", "TotalFiles"];
+    match wmi::call(CIM, &wql, "DefragAnalysis", "DefragAnalysis", &cols) {
+        Ok((Fragmentation::OK, r)) => match r.int(cols[0]) {
+            Some(p) => Fragmentation { code: 0, percent: p as i32, fragmented_files: r.int(cols[1]).unwrap_or(0), files: r.int(cols[2]).unwrap_or(0) },
+            None => Fragmentation::failed(Fragmentation::UNKNOWN),
+        },
+        Ok((code, _)) => Fragmentation::failed(code),
+        Err(e) => {
+            mw_core::log::error("fragmentation", format!("{drive}: {e}"));
+            Fragmentation::failed(Fragmentation::UNKNOWN)
+        }
+    }
 }
 
 /// Đếm sự kiện trong nhật ký System khớp điều kiện, tối đa 999. None nếu không đọc được nhật ký.
