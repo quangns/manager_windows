@@ -4,10 +4,11 @@ use crate::bridge::{Thermal, service};
 use crate::texts::number;
 use mw_core::health::*;
 use mw_core::i18n::{age, duration, fs};
-use mw_core::ipc::cmd as ipc_cmd;
+use mw_core::ipc::{DriveLetter, cmd as ipc_cmd};
 use mw_core::thermal::{self, HeatSource, ThermalSnapshot};
 use mw_core::util::*;
 use mw_win::{disk_speed, files, hardware, meters, process, sys};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 const TAB: usize = 1;
@@ -37,6 +38,8 @@ pub struct HealthTab {
     sampling: StdCell<bool>,
     last: RefCell<Option<Checked>>,
     speed: RefCell<Option<Cancel>>,
+    /// Độ phân mảnh đã đo từ lúc mở cửa sổ, theo chữ cái ổ.
+    fragmentation: RefCell<BTreeMap<char, Fragmentation>>,
 }
 
 fn tone_of(l: Lv) -> i32 {
@@ -126,7 +129,7 @@ fn battery_rows(b: &BatteryReport) -> Vec<Info> {
     .collect()
 }
 
-fn disk_view(d: &DiskReport) -> Disk {
+fn disk_view(d: &DiskReport, measured: &BTreeMap<char, Fragmentation>) -> Disk {
     let kind = if d.media == "Unknown" { d.bus.clone() } else { format!("{} {}", d.bus, d.media).trim().to_string() };
     let size = if d.size > 0 { format_bytes(d.size) } else { String::new() };
     let subtitle = [kind, size, d.volumes.clone()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
@@ -155,6 +158,8 @@ fn disk_view(d: &DiskReport) -> Disk {
         let errors = r.read_errors_uncorrected.unwrap_or(0) + r.write_errors_uncorrected.unwrap_or(0);
         details.push(if errors > 0 { f("Health_D_Errors", &[("count", &errors)]) } else { t("Health_D_NoErrors") });
     }
+    let volumes = d.volumes.split_whitespace().filter_map(|v| Some((v, measured.get(&v.chars().next()?)?)));
+    details.extend(volumes.map(|(drive, m)| f("Health_D_Frag", &[("drive", &drive), ("pct", &m.percent)])));
     Disk { name: d.name.clone().into(), subtitle: subtitle.into(), health: t(&format!("Health_D_{}", d.health)).into(), tone: level, details: details.join(" · ").into() }
 }
 
@@ -194,7 +199,7 @@ fn heat_tone(l: Lv) -> i32 {
 
 impl HealthTab {
     pub fn new(ctx: Rc<Ctx>) -> Rc<Self> {
-        let me = Rc::new(HealthTab { ctx, meters: Default::default(), sampling: Default::default(), last: Default::default(), speed: Default::default() });
+        let me = Rc::new(HealthTab { ctx, meters: Default::default(), sampling: Default::default(), last: Default::default(), speed: Default::default(), fragmentation: Default::default() });
         let win = me.ctx.win();
         let g = win.global::<Health>();
         let a = me.clone();
@@ -204,6 +209,9 @@ impl HealthTab {
         g.on_get_pawnio(|| _ = files::open("https://github.com/namazso/PawnIO.Setup/releases/latest"));
         let a = me.clone();
         g.on_speed_test(move || a.speed_test());
+        let a = me.clone();
+        g.on_analyze(move || a.analyze());
+        g.on_open_optimizer(|| _ = files::launch("dfrgui.exe", ""));
         me
     }
 
@@ -276,7 +284,7 @@ impl HealthTab {
         g.set_battery_note(note.into());
         g.set_battery_rows(list(if b.present { battery_rows(b) } else { vec![] }));
 
-        g.set_disks(list(c.disks.iter().map(disk_view).collect()));
+        g.set_disks(list(c.disks.iter().map(|d| disk_view(d, &self.fragmentation.borrow())).collect()));
         let no_smart = if self.ctx.host.portable { "Health_D_NoSmartPortable" } else { "Health_D_NoSmart" };
         g.set_disk_note(if c.smart || c.disks.is_empty() { String::new() } else { t(no_smart) }.into());
 
@@ -383,6 +391,51 @@ impl HealthTab {
         });
         let running = g.get_drives().row_data(g.get_drive().max(0) as usize).unwrap_or_default();
         self.ctx.status(TAB, f("Health_Speed_Running", &[("drive", &running)]));
+    }
+
+    /// Đo độ phân mảnh của ổ đang chọn. App thường không đủ quyền thì nhờ dịch vụ nền.
+    fn analyze(self: &Rc<Self>) {
+        let win = self.ctx.win();
+        let g = win.global::<Health>();
+        let Some(drive) = g.get_drives().row_data(g.get_drive().max(0) as usize) else { return };
+        let Some(letter) = drive.chars().next() else { return };
+        g.set_analyzing(true);
+        g.set_fragmentation("".into());
+        let job = move |_: &Host| {
+            let own = hardware::fragmentation(letter);
+            if own.code != Fragmentation::ACCESS_DENIED { own } else { service(ipc_cmd::ANALYZE_FRAGMENTATION, DriveLetter { drive: letter }).unwrap_or(own) }
+        };
+        let (me, name) = (self.clone(), drive.clone());
+        self.ctx.run(TAB, job, move |r| {
+            let win = me.ctx.win();
+            let g = win.global::<Health>();
+            g.set_analyzing(false);
+            let media = me.last.borrow().as_ref().and_then(|c| c.disks.iter().find(|d| d.volumes.contains(letter)).map(|d| d.media.clone())).unwrap_or_default();
+            let (text, level) = if r.code == Fragmentation::OK {
+                let advice = r.advice(&media);
+                let args: [(&str, &dyn std::fmt::Display); 4] = [("drive", &name), ("pct", &r.percent), ("count", &number(r.fragmented_files)), ("total", &number(r.files))];
+                (format!("{} {}", f("Health_Frag_Result", &args), t(&format!("Health_Frag_{advice}"))), if matches!(advice, "high" | "maybe") { tone::WARN } else { tone::NORMAL })
+            } else {
+                let key = match r.code {
+                    Fragmentation::ACCESS_DENIED if me.ctx.host.portable => "Health_Frag_E_AdminPortable",
+                    Fragmentation::ACCESS_DENIED => "Health_Frag_E_Admin",
+                    Fragmentation::NOT_SUPPORTED => "Health_Frag_E_Unsupported",
+                    Fragmentation::DIRTY => "Health_Frag_E_Dirty",
+                    Fragmentation::BUSY => "Health_Frag_E_Busy",
+                    _ => "Health_Frag_E_Other",
+                };
+                (f(key, &[("drive", &name), ("code", &r.code)]), tone::WARN)
+            };
+            g.set_fragmentation(text.into());
+            g.set_fragmentation_tone(level);
+            let done = r.code == Fragmentation::OK;
+            if done {
+                me.fragmentation.borrow_mut().insert(letter, r);
+                me.fill();
+            }
+            f(if done { "Health_Frag_Done" } else { "Health_Frag_Failed" }, &[("drive", &name)])
+        });
+        self.ctx.status(TAB, f("Health_Frag_Running", &[("drive", &drive)]));
     }
 
     /// Báo cáo dạng chữ để gửi thợ / bộ phận IT.

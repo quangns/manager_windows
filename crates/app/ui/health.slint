@@ -46,6 +46,11 @@ export global Health {
     callback copy;
     callback get-pawnio;
     callback speed-test;
+    in property <bool> analyzing;
+    in property <string> fragmentation;
+    in property <int> fragmentation-tone;
+    callback analyze;
+    callback open-optimizer;
 }
 
 component Pair inherits HorizontalLayout {
@@ -213,6 +218,22 @@ export component HealthPage inherits VerticalLayout {
                 Line { }
             }
             if Health.disk-note != "": VerticalLayout { padding-top: 10px; Muted { text: Health.disk-note; } }
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    spacing: 2px;
+                    Txt { text: Tr.s("Health_Frag"); font-weight: 500; }
+                    Muted { text: Tr.s("Health_Frag_Desc"); }
+                    if Health.fragmentation != "": Txt { text: Health.fragmentation; wrap: word-wrap; color: Health.fragmentation-tone == 0 ? Theme.ink : Theme.ink-of(Health.fragmentation-tone); }
+                }
+                VerticalLayout { alignment: center; Combo { width: 90px; options: Health.drives; index: Health.drive; enabled: !Health.testing && !Health.analyzing; selected(i) => { Health.drive = i; } } }
+                VerticalLayout { alignment: center; Btn { text: Tr.s(Health.analyzing ? "Health_Frag_Busy" : "Health_Frag_Start"); enabled: Health.ready && !App.states[1].busy; clicked => { Health.analyze(); } } }
+                VerticalLayout { alignment: center; Btn { kind: link; text: Tr.s("Health_Frag_Open"); clicked => { Health.open-optimizer(); } } }
+            }
         }
         HorizontalLayout {
             spacing: 16px;
@@ -234,7 +255,7 @@ export component HealthPage inherits VerticalLayout {
                         Txt { text: Tr.s("Health_Speed"); font-weight: 500; }
                         Muted { text: Tr.s("Health_Speed_Desc"); }
                     }
-                    VerticalLayout { alignment: center; Combo { width: 90px; options: Health.drives; index: Health.drive; enabled: !Health.testing; selected(i) => { Health.drive = i; } } }
+                    VerticalLayout { alignment: center; Combo { width: 90px; options: Health.drives; index: Health.drive; enabled: !Health.testing && !Health.analyzing; selected(i) => { Health.drive = i; } } }
                     VerticalLayout { alignment: center; Btn { text: Health.testing ? Tr.s("Health_Speed_Stop") : Tr.s("Health_Speed_Start"); clicked => { Health.speed-test(); } } }
                 }
                 if Health.testing: Meter { value: Health.progress; }

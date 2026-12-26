@@ -60,6 +60,7 @@ fn run(req: &Request, session: Option<u32>, cleaner: &Cleaner, db: &Database, th
         }
         cmd::GET_TEMPERATURES => Response::success(thermal.read()),
         cmd::GET_DISK_RELIABILITY => Response::success(hardware::reliability()),
+        cmd::ANALYZE_FRAGMENTATION => Response::success(hardware::fragmentation(req.payload::<DriveLetter>()?.drive)),
         cmd::GET_LAUNCH_COUNTS => {
             let p: LaunchCounts = req.payload()?;
             Response::success(db.launch_counts(p.from_utc, p.to_utc).map_err(|e| e.to_string())?)

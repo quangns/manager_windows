@@ -1,6 +1,7 @@
 //! Chạy trên Windows thật (GitHub Actions: .github/workflows/windows.yml), không chạy được trên Wine/Linux.
 #![cfg(windows)]
 use mw_core::cleanup::Deleter;
+use mw_core::health::Fragmentation;
 use mw_core::ipc::{Request, Response};
 use mw_core::priority::Level;
 use mw_core::relocation::{Engine, Links, RelocationHealth, RelocationState, VolumeInfo, Volumes, check, create};
@@ -177,6 +178,16 @@ fn reads_meters_and_hardware() {
     assert!(!disks.is_empty());
     println!("{:?}", hardware::events(30));
     assert!(!files::fixed_drives().is_empty());
+}
+
+/// Máy của GitHub Actions chạy test bằng quyền admin nên đo được thật.
+#[test]
+fn measures_fragmentation() {
+    let r = hardware::fragmentation('c');
+    println!("{r:?}");
+    assert_eq!(r.code, Fragmentation::OK);
+    assert!((0..=100).contains(&r.percent) && r.files > 1000 && r.fragmented_files <= r.files);
+    assert_eq!(hardware::fragmentation('\'').code, Fragmentation::NOT_SUPPORTED);
 }
 
 #[test]

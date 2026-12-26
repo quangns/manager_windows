@@ -59,6 +59,17 @@ Check ($LASTEXITCODE -eq 0) 'install.ps1 chạy xong'
 Check ((Get-Service ManagerWindowsService).Status -eq 'Running') 'dịch vụ nền đang chạy'
 Write-Host (& compact.exe /q "/s:$installed" | Out-String)
 
+# Đo phân mảnh qua dịch vụ nền, như khi app chạy bằng quyền thường.
+$pipe = New-Object IO.Pipes.NamedPipeClientStream '.', 'ManagerWindows.Service.v1', 'InOut', 'None', 'Identification'
+$pipe.Connect(5000)
+$writer = New-Object IO.StreamWriter $pipe; $writer.AutoFlush = $true
+$writer.Write('{"command":"analyze-fragmentation","payload":{"drive":"C"}}' + "`n")
+$answer = (New-Object IO.StreamReader $pipe).ReadLine()
+$pipe.Dispose()
+Report 'Phân mảnh ổ C qua dịch vụ nền' $answer
+$fragmentation = ($answer | ConvertFrom-Json).data
+Check ($fragmentation.code -eq 0 -and $fragmentation.files -gt 1000) 'dịch vụ nền đo được độ phân mảnh'
+
 $exe = Join-Path $installed 'ManagerWindows.App.exe'
 if (-not (Wait-Until { Agent-Process } 10)) { Start-Process $exe }
 Check (Wait-Until { Window-Process } 20) 'cửa sổ mở sau khi cài'
