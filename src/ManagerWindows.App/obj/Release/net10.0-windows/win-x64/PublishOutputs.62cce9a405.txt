@@ -1,0 +1,5 @@
+/home/user/manager_windows/dist/build/portable/licenses/OFL-BeVietnamPro.txt
+/home/user/manager_windows/dist/build/portable/licenses/OFL-JetBrainsMono.txt
+/home/user/manager_windows/dist/build/portable/rules/app-profiles.json
+/home/user/manager_windows/dist/build/portable/rules/cleanup-rules.json
+/home/user/manager_windows/dist/build/portable/ManagerWindows.App.exe

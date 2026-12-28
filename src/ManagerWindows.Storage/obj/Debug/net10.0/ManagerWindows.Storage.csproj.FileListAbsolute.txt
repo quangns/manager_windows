@@ -1,0 +1,16 @@
+/home/user/manager_windows/src/ManagerWindows.Storage/bin/Debug/net10.0/ManagerWindows.Storage.deps.json
+/home/user/manager_windows/src/ManagerWindows.Storage/bin/Debug/net10.0/ManagerWindows.Storage.dll
+/home/user/manager_windows/src/ManagerWindows.Storage/bin/Debug/net10.0/ManagerWindows.Storage.pdb
+/home/user/manager_windows/src/ManagerWindows.Storage/bin/Debug/net10.0/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Storage/bin/Debug/net10.0/ManagerWindows.Core.pdb
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.csproj.AssemblyReference.cache
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.GeneratedMSBuildEditorConfig.editorconfig
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.AssemblyInfoInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.AssemblyInfo.cs
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.csproj.CoreCompileInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.sourcelink.json
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerW.E74C2BF1.Up2Date
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.dll
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/refint/ManagerWindows.Storage.dll
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ManagerWindows.Storage.pdb
+/home/user/manager_windows/src/ManagerWindows.Storage/obj/Debug/net10.0/ref/ManagerWindows.Storage.dll

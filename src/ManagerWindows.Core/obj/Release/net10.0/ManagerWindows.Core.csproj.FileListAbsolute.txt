@@ -1,0 +1,9 @@
+/home/user/manager_windows/src/ManagerWindows.Core/bin/Release/net10.0/ManagerWindows.Core.deps.json
+/home/user/manager_windows/src/ManagerWindows.Core/bin/Release/net10.0/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ManagerWindows.Core.GeneratedMSBuildEditorConfig.editorconfig
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ManagerWindows.Core.AssemblyInfoInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ManagerWindows.Core.AssemblyInfo.cs
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ManagerWindows.Core.csproj.CoreCompileInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/refint/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Core/obj/Release/net10.0/ref/ManagerWindows.Core.dll

@@ -777,7 +777,7 @@
   "Load_Period6h": "6 giờ qua",
   "Load_Period24h": "24 giờ qua",
   "Load_Chart": "CPU và RAM theo thời gian",
-  "Load_ChartHint": "Rê chuột để xem số liệu, bấm vào một thời điểm để xem app nào đang dùng nhiều nhất lúc đó. Chỗ trống là lúc máy tắt hoặc ngủ.",
+  "Load_ChartHint": "Cuộn chuột trên biểu đồ để phóng to/thu nhỏ, kéo để dời sang trái/phải. Rê chuột để xem số liệu, bấm vào một thời điểm để xem app nào đang dùng nhiều nhất lúc đó. Chỗ trống là lúc máy tắt hoặc ngủ.",
   "Load_LegendIncident": "Lúc gặp sự cố",
   "Load_NoData": "Chưa có dữ liệu. App ghi mỗi 10 giây kể từ khi mở.",
   "Load_Incidents": "Các lần máy quá tải, nóng hoặc treo",
@@ -808,5 +808,8 @@
   "Load_AutoThrottleNote": "Hết quá tải thì tự trả lại. Không tắt app, không đụng cửa sổ đang dùng, app đang phát âm thanh, app ghim ưu tiên và danh sách \"không bao giờ cho ngủ\".",
   "Load_Recording": "Ghi lịch sử tải",
   "Load_RecordingNote": "Ghi mỗi 10 giây, giữ 7 ngày, chỉ lưu trên máy này.",
-  "Reason_overload": "Đang gây quá tải"
+  "Reason_overload": "Đang gây quá tải",
+  "Load_ZoomIn": "Phóng to",
+  "Load_ZoomOut": "Thu nhỏ",
+  "Load_ZoomReset": "Xem toàn bộ"
 }
