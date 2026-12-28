@@ -1,0 +1,12 @@
+/home/user/manager_windows/src/ManagerWindows.Platform/bin/Release/net10.0-windows/ManagerWindows.Platform.deps.json
+/home/user/manager_windows/src/ManagerWindows.Platform/bin/Release/net10.0-windows/ManagerWindows.Platform.dll
+/home/user/manager_windows/src/ManagerWindows.Platform/bin/Release/net10.0-windows/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.csproj.AssemblyReference.cache
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.GeneratedMSBuildEditorConfig.editorconfig
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.AssemblyInfoInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.AssemblyInfo.cs
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.csproj.CoreCompileInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerW.2BACDD1E.Up2Date
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ManagerWindows.Platform.dll
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/refint/ManagerWindows.Platform.dll
+/home/user/manager_windows/src/ManagerWindows.Platform/obj/Release/net10.0-windows/ref/ManagerWindows.Platform.dll

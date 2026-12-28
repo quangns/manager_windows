@@ -3,7 +3,7 @@ use super::*;
 use crate::texts::{self, number};
 use mw_core::Utc;
 use mw_core::i18n::duration;
-use mw_core::load_history::{LoadApp, LoadIncident, LoadProblem, LoadSample, summarize};
+use mw_core::load_history::{ChartView, LoadApp, LoadIncident, LoadProblem, LoadSample, summarize};
 use mw_core::util::*;
 use std::fmt::Write;
 
@@ -12,8 +12,12 @@ const HOURS: [i64; 4] = [1, 6, 24, 168];
 const MAX_POINTS: i64 = 600;
 
 struct Data {
-    from: Utc,
-    to: Utc,
+    /// Khoảng đã tải từ cơ sở dữ liệu.
+    all: ChartView,
+    /// Khoảng đang xem (phóng to bằng cuộn chuột, kéo để dời).
+    view: ChartView,
+    /// Khoảng đang xem lúc bắt đầu kéo.
+    drag_from: ChartView,
     samples: Vec<LoadSample>,
     /// Vị trí trong `samples` của các điểm vẽ lên biểu đồ.
     points: Vec<usize>,
@@ -21,9 +25,31 @@ struct Data {
 }
 
 impl Data {
-    /// Vị trí 0–1 trên trục thời gian.
+    /// Vị trí 0–1 trên trục thời gian của khoảng đang xem.
     fn x(&self, at: Utc) -> f64 {
-        ((at - self.from).num_milliseconds() as f64 / (self.to - self.from).num_milliseconds().max(1) as f64).clamp(0.0, 1.0)
+        ((at - self.view.from).num_milliseconds() as f64 / self.view.span_ms() as f64).clamp(0.0, 1.0)
+    }
+
+    /// Gộp các lần ghi trong khoảng đang xem về tối đa 600 điểm; mỗi ô lấy lần có CPU cao nhất để không mất đỉnh.
+    /// Phóng to thì ô nhỏ lại nên thấy được từng lần ghi. Lấy thêm một điểm mỗi bên để đường chạy tới mép.
+    fn rebucket(&mut self) {
+        let (from, to) = (self.view.from, self.view.to);
+        let bucket = ((to - from).num_seconds() / MAX_POINTS).max(1);
+        let first = self.samples.partition_point(|s| s.at < from).saturating_sub(1);
+        let last = (self.samples.partition_point(|s| s.at <= to) + 1).min(self.samples.len());
+        let slot = |s: &LoadSample| (s.at - from).num_seconds().div_euclid(bucket);
+        let mut points: Vec<usize> = vec![];
+        for i in first..last {
+            match points.last_mut() {
+                Some(p) if slot(&self.samples[*p]) == slot(&self.samples[i]) => {
+                    if self.samples[i].cpu > self.samples[*p].cpu {
+                        *p = i;
+                    }
+                }
+                _ => points.push(i),
+            }
+        }
+        self.points = points;
     }
 
     fn nearest(&self, x: f64, all: impl Iterator<Item = usize>) -> Option<usize> {
@@ -32,7 +58,7 @@ impl Data {
 
     /// Lệnh vẽ đường SVG; cách nhau quá xa là lúc máy tắt hoặc ngủ thì ngắt nét.
     fn path(&self, ram: bool, w: f64, h: f64) -> String {
-        let max_gap = ((self.to - self.from).num_seconds() / 100).max(180);
+        let max_gap = ((self.view.to - self.view.from).num_seconds() / 100).max(180);
         let (mut s, mut last) = (String::new(), None::<Utc>);
         for p in self.points.iter().map(|i| &self.samples[*i]) {
             let v = if ram { p.ram } else { p.cpu };
@@ -54,22 +80,12 @@ fn local(at: Utc, format: &str) -> String {
 fn load(host: &Host, hours: i64) -> Data {
     let to = now();
     let from = to - chrono::Duration::hours(hours);
-    let samples = host.db.samples(from, to).unwrap_or_default();
-    // Gộp về tối đa 600 điểm; mỗi ô lấy lần ghi có CPU cao nhất để không mất đỉnh.
-    let bucket = ((to - from).num_seconds() / MAX_POINTS).max(1);
-    let mut points: Vec<usize> = vec![];
-    let slot = |i: usize| (samples[i].at - from).num_seconds() / bucket;
-    for i in 0..samples.len() {
-        match points.last_mut() {
-            Some(p) if slot(*p) == slot(i) => {
-                if samples[i].cpu > samples[*p].cpu {
-                    *p = i;
-                }
-            }
-            _ => points.push(i),
-        }
-    }
-    Data { incidents: host.db.incidents(from).unwrap_or_default(), from, to, samples, points }
+    let mut samples = host.db.samples(from, to).unwrap_or_default();
+    samples.sort_by_key(|s| s.at);
+    let all = ChartView { from, to };
+    let mut d = Data { incidents: host.db.incidents(from).unwrap_or_default(), all, view: all, drag_from: all, samples, points: vec![] };
+    d.rebucket();
+    d
 }
 
 fn moment(s: &LoadSample) -> String {
@@ -154,10 +170,28 @@ impl LoadTab {
         g.on_show_incident(move |i| {
             // Các app ngay trước lúc sự cố bắt đầu.
             let at = a.data.borrow().as_ref().and_then(|d| Some(d.incidents.get(i as usize)?.start));
+            // Đang phóng to mà sự cố nằm ngoài khoảng đang xem: dời cho sự cố vào giữa.
+            if let Some(at) = at {
+                a.change_view(|d| {
+                    if at >= d.view.from && at <= d.view.to { d.view } else { d.view.pan(d.all, (at - d.view.from).num_milliseconds() as f64 / d.view.span_ms() as f64 - 0.5) }
+                });
+            }
             a.select(at);
         });
         let a = me.clone();
         g.on_clear(move || a.select(None));
+        let a = me.clone();
+        g.on_zoom(move |center, factor| a.change_view(|d| d.view.zoom(d.all, center as f64, factor as f64)));
+        let a = me.clone();
+        g.on_pan_start(move || {
+            if let Some(d) = a.data.borrow_mut().as_mut() {
+                d.drag_from = d.view;
+            }
+        });
+        let a = me.clone();
+        g.on_pan(move |fraction| a.change_view(|d| d.drag_from.pan(d.all, fraction as f64)));
+        let a = me.clone();
+        g.on_reset_zoom(move || a.change_view(|d| d.all));
         let a = me.clone();
         g.on_sort(move |c| {
             a.grid.sort_by(c as usize);
@@ -192,14 +226,41 @@ impl LoadTab {
         let win = self.ctx.win();
         let g = win.global::<Load>();
         if let Some(d) = &*self.data.borrow() {
-            let long = d.to - d.from > chrono::Duration::hours(25);
+            let (from, to) = (d.view.from, d.view.to);
+            let long = to - from > chrono::Duration::hours(25);
+            let short = to - from < chrono::Duration::hours(2);
             g.set_has_data(!d.samples.is_empty());
-            g.set_ticks(strings((0..5).map(|i| local(d.from + (d.to - d.from) * i / 4, if long { "%d/%m %H:%M" } else { "%H:%M" }))));
-            let band = |i: &LoadIncident| LoadBand { x: d.x(i.start) as f32, w: (d.x(i.end.unwrap_or(d.to)) - d.x(i.start)) as f32 };
+            let fmt = if long { "%d/%m %H:%M" } else if short { "%H:%M:%S" } else { "%H:%M" };
+            g.set_ticks(strings((0..5).map(|i| local(from + (to - from) * i / 4, fmt))));
+            g.set_zoomed(d.view != d.all);
+            let band = |i: &LoadIncident| LoadBand { x: d.x(i.start) as f32, w: (d.x(i.end.unwrap_or(d.all.to)) - d.x(i.start)) as f32 };
             g.set_bands(list(d.incidents.iter().map(band).collect()));
             g.set_incidents(list(d.incidents.iter().map(incident_row).collect()));
         }
         g.set_rev(g.get_rev() + 1);
+    }
+
+    /// Đổi khoảng đang xem rồi vẽ lại; thời điểm đang chọn giữ nguyên (vạch dời theo).
+    fn change_view(&self, view: impl FnOnce(&Data) -> ChartView) {
+        {
+            let mut guard = self.data.borrow_mut();
+            let Some(d) = guard.as_mut() else { return };
+            let v = view(d);
+            if v == d.view {
+                return;
+            }
+            d.view = v;
+            d.rebucket();
+        }
+        self.fill();
+        let win = self.ctx.win();
+        let g = win.global::<Load>();
+        let guard = self.data.borrow();
+        let x = match (self.selected.get(), &*guard) {
+            (Some(at), Some(d)) if at >= d.view.from && at <= d.view.to => d.x(at) as f32,
+            _ => -1.0,
+        };
+        g.set_selected(x);
     }
 
     /// Có chọn thời điểm: app lúc đó. Không chọn: trung bình cả khoảng thời gian.
@@ -215,7 +276,7 @@ impl LoadTab {
             None => (summarize(&d.samples), t("Load_AppsPeriod")),
         };
         g.set_apps_title(title.into());
-        g.set_selected(at.map_or(-1.0, |at| d.x(at) as f32));
+        g.set_selected(at.filter(|at| *at >= d.view.from && *at <= d.view.to).map_or(-1.0, |at| d.x(at) as f32));
         *self.apps.borrow_mut() = apps.into_iter().take(30).collect();
         drop(guard);
         self.fill_apps();

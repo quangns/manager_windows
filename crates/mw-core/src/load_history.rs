@@ -354,3 +354,43 @@ pub fn pick_overloading<'a>(groups: &'a [AppGroup], foreground: Option<&str>, ke
     v.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
     v
 }
+
+/// Khoảng đang xem trên biểu đồ (phóng to một đoạn trong khoảng đã tải `from`..`to`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChartView {
+    pub from: Utc,
+    pub to: Utc,
+}
+
+impl ChartView {
+    /// Không cho phóng hẹp hơn 10 phút: lúc máy rảnh cứ ~1 phút mới ghi một lần.
+    pub const MIN_SECS: i64 = 600;
+
+    pub fn span_ms(&self) -> i64 {
+        (self.to - self.from).num_milliseconds().max(1)
+    }
+
+    /// Phóng to (factor < 1) hoặc thu nhỏ (factor > 1) quanh điểm `center` (0–1 theo chiều ngang của khoảng đang xem),
+    /// giữ điểm đó đứng yên dưới con trỏ. Không ra ngoài khoảng đã tải.
+    pub fn zoom(self, all: ChartView, center: f64, factor: f64) -> ChartView {
+        let center = center.clamp(0.0, 1.0);
+        let full = all.span_ms();
+        let span = ((self.span_ms() as f64 * factor) as i64).clamp((Self::MIN_SECS * 1000).min(full), full);
+        let pivot = self.from + TimeDelta::milliseconds((self.span_ms() as f64 * center) as i64);
+        let from = pivot - TimeDelta::milliseconds((span as f64 * center) as i64);
+        ChartView { from, to: from + TimeDelta::milliseconds(span) }.clamp_to(all)
+    }
+
+    /// Dời khoảng đang xem `fraction` lần bề rộng của nó (dương = về sau).
+    pub fn pan(self, all: ChartView, fraction: f64) -> ChartView {
+        let shift = TimeDelta::milliseconds((self.span_ms() as f64 * fraction) as i64);
+        ChartView { from: self.from + shift, to: self.to + shift }.clamp_to(all)
+    }
+
+    /// Đẩy vào trong khoảng đã tải, giữ nguyên bề rộng.
+    fn clamp_to(self, all: ChartView) -> ChartView {
+        let span = TimeDelta::milliseconds(self.span_ms().min(all.span_ms()));
+        let from = self.from.max(all.from).min(all.to - span);
+        ChartView { from, to: from + span }
+    }
+}

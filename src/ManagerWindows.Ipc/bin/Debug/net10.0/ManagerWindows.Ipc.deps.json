@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "ManagerWindows.Ipc/0.12.0": {
+        "dependencies": {
+          "ManagerWindows.Core": "0.12.0"
+        },
+        "runtime": {
+          "ManagerWindows.Ipc.dll": {}
+        }
+      },
+      "ManagerWindows.Core/0.12.0": {
+        "runtime": {
+          "ManagerWindows.Core.dll": {
+            "assemblyVersion": "0.12.0.0",
+            "fileVersion": "0.12.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "ManagerWindows.Ipc/0.12.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "ManagerWindows.Core/0.12.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

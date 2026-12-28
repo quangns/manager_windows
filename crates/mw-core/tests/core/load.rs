@@ -211,3 +211,23 @@ fn reads_app_lists_written_by_the_dotnet_version() {
     let apps = Database::open(&path).unwrap().last_sample().unwrap().unwrap().apps;
     assert_eq!((apps[0].name.as_str(), apps[0].display.as_str(), apps[0].max_threads), ("chrome", "Google Chrome", 40));
 }
+
+#[test]
+fn chart_zoom_keeps_point_under_cursor_and_stays_inside() {
+    let all = ChartView { from: t0(), to: t0() + TimeDelta::hours(24) };
+    // Phóng to gấp 4 quanh giữa: 9h – 15h.
+    let v = all.zoom(all, 0.5, 0.25);
+    assert_eq!(v, ChartView { from: t0() + TimeDelta::hours(9), to: t0() + TimeDelta::hours(15) });
+    // Phóng quanh mép phải: mép phải giữ nguyên.
+    let r = all.zoom(all, 1.0, 0.5);
+    assert_eq!(r.to, all.to);
+    assert_eq!(r.from, t0() + TimeDelta::hours(12));
+    // Không hẹp hơn 10 phút, không rộng hơn khoảng đã tải.
+    let tiny = v.zoom(all, 0.5, 0.0001);
+    assert_eq!((tiny.to - tiny.from).num_seconds(), ChartView::MIN_SECS);
+    assert_eq!(v.zoom(all, 0.3, 100.0), all);
+    // Dời không ra ngoài.
+    assert_eq!(v.pan(all, 10.0).to, all.to);
+    assert_eq!(v.pan(all, -10.0).from, all.from);
+    assert_eq!(v.pan(all, 0.5), ChartView { from: t0() + TimeDelta::hours(12), to: t0() + TimeDelta::hours(18) });
+}

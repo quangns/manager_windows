@@ -1,0 +1,16 @@
+/home/user/manager_windows/src/ManagerWindows.Ipc/bin/Debug/net10.0/ManagerWindows.Ipc.deps.json
+/home/user/manager_windows/src/ManagerWindows.Ipc/bin/Debug/net10.0/ManagerWindows.Ipc.dll
+/home/user/manager_windows/src/ManagerWindows.Ipc/bin/Debug/net10.0/ManagerWindows.Ipc.pdb
+/home/user/manager_windows/src/ManagerWindows.Ipc/bin/Debug/net10.0/ManagerWindows.Core.dll
+/home/user/manager_windows/src/ManagerWindows.Ipc/bin/Debug/net10.0/ManagerWindows.Core.pdb
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.csproj.AssemblyReference.cache
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.GeneratedMSBuildEditorConfig.editorconfig
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.AssemblyInfoInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.AssemblyInfo.cs
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.csproj.CoreCompileInputs.cache
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.sourcelink.json
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerW.FC6770B9.Up2Date
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.dll
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/refint/ManagerWindows.Ipc.dll
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ManagerWindows.Ipc.pdb
+/home/user/manager_windows/src/ManagerWindows.Ipc/obj/Debug/net10.0/ref/ManagerWindows.Ipc.dll

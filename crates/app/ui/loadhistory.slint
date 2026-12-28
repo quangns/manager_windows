@@ -17,6 +17,8 @@ export global Load {
     in property <[LoadBand]> bands;
     in property <[string]> ticks;
     in property <float> selected: -1;
+    // Đang phóng to một đoạn (không phải cả khoảng đã chọn).
+    in property <bool> zoomed;
     in property <[LoadIncidentRow]> incidents;
     in property <string> apps-title;
     in property <Table> apps;
@@ -31,6 +33,12 @@ export global Load {
     callback select(float);
     callback show-incident(int);
     callback clear;
+    // Phóng quanh điểm (0–1 theo chiều ngang): hệ số < 1 là phóng to, > 1 là thu nhỏ.
+    callback zoom(float, float);
+    callback pan-start;
+    // Dời so với lúc bắt đầu kéo, tính theo bề rộng khoảng đang xem (dương = về sau).
+    callback pan(float);
+    callback reset-zoom;
     callback sort(int);
     callback set-recording(bool);
     callback set-throttle(bool);
@@ -62,6 +70,7 @@ component Dot inherits Rectangle {
 component Chart inherits Rectangle {
     height: 196px;
     plot := Rectangle {
+        clip: true;
         x: 40px;
         y: 6px;
         width: parent.width - 44px;
@@ -90,9 +99,33 @@ component Chart inherits Rectangle {
         if hover.ok: Rectangle { x: parent.width * hover.x; width: 1px; height: 100%; background: Theme.muted; }
         if hover.ok: Dot { at-x: parent.width * hover.x; at-y: parent.height * (1 - hover.ram); background: Theme.chart2; }
         if hover.ok: Dot { at-x: parent.width * hover.x; at-y: parent.height * (1 - hover.cpu); background: Theme.chart; }
+        // Cuộn chuột: phóng to/thu nhỏ quanh con trỏ. Kéo: dời sang trái/phải. Bấm (không kéo): chọn thời điểm.
         area := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { Load.select(self.mouse-x / self.width); }
+            property <bool> dragged;
+            mouse-cursor: self.dragged ? MouseCursor.grabbing : Load.zoomed ? MouseCursor.grab : MouseCursor.pointer;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                    self.dragged = false;
+                    Load.pan-start();
+                }
+            }
+            moved => {
+                if (self.pressed && Load.zoomed && (self.dragged || abs(self.mouse-x - self.pressed-x) > 4px)) {
+                    self.dragged = true;
+                    Load.pan((self.pressed-x - self.mouse-x) / self.width);
+                }
+            }
+            clicked => {
+                if (!self.dragged) { Load.select(self.mouse-x / self.width); }
+                self.dragged = false;
+            }
+            scroll-event(e) => {
+                if (e.delta-y == 0) { return reject; }
+                // Đã ở toàn cảnh mà còn thu nhỏ: để trang cuộn như bình thường.
+                if (e.delta-y < 0 && !Load.zoomed) { return reject; }
+                Load.zoom(self.mouse-x / self.width, e.delta-y > 0 ? 0.8 : 1.25);
+                accept
+            }
         }
         if hover.ok: Rectangle {
             x: parent.width * hover.x + 14px + self.width > parent.width ? parent.width * hover.x - self.width - 14px : parent.width * hover.x + 14px;
@@ -139,6 +172,13 @@ export component LoadHistoryPage inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 18px;
                 CardTitle { text: Tr.s("Load_Chart"); horizontal-stretch: 100; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    horizontal-stretch: 0;
+                    Btn { text: "−"; enabled: Load.zoomed; tip: Tr.s("Load_ZoomOut"); clicked => { Load.zoom(0.5, 2); } }
+                    Btn { text: "+"; enabled: Load.has-data; tip: Tr.s("Load_ZoomIn"); clicked => { Load.zoom(0.5, 0.5); } }
+                    if Load.zoomed: Btn { kind: link; text: Tr.s("Load_ZoomReset"); clicked => { Load.reset-zoom(); } }
+                }
                 Legend { text: "CPU"; color: Theme.chart; }
                 Legend { text: "RAM"; color: Theme.chart2; }
                 Legend { text: Tr.s("Load_LegendIncident"); color: Theme.warning-wash; mark: 12px; }
