@@ -248,6 +248,11 @@ impl Database {
         q.query_map([from.timestamp(), to.timestamp()], read_sample)?.collect()
     }
 
+    /// Lúc ghi lần cũ nhất còn giữ.
+    pub fn first_sample_at(&self) -> Res<Option<Utc>> {
+        self.db().query_row("SELECT MIN(at_utc) FROM load_samples", [], |r| Ok(r.get::<_, Option<i64>>(0)?.map(from_unix)))
+    }
+
     pub fn last_sample(&self) -> Res<Option<LoadSample>> {
         self.db().query_row(&format!("SELECT {SAMPLE_COLUMNS} FROM load_samples ORDER BY id DESC LIMIT 1"), [], read_sample).optional()
     }
