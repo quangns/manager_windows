@@ -19,6 +19,10 @@ export global Load {
     in property <float> selected: -1;
     // Đang phóng to một đoạn (không phải cả khoảng đã chọn).
     in property <bool> zoomed;
+    // Còn dữ liệu ngoài khoảng đang xem nên kéo được.
+    in property <bool> can-pan;
+    // Đã kéo về quá khứ, khoảng đang xem không còn sát hiện tại.
+    in property <bool> past;
     in property <[LoadIncidentRow]> incidents;
     in property <string> apps-title;
     in property <Table> apps;
@@ -38,6 +42,7 @@ export global Load {
     callback pan-start;
     // Dời so với lúc bắt đầu kéo, tính theo bề rộng khoảng đang xem (dương = về sau).
     callback pan(float);
+    callback pan-end;
     callback reset-zoom;
     callback sort(int);
     callback set-recording(bool);
@@ -102,22 +107,22 @@ component Chart inherits Rectangle {
         // Cuộn chuột: phóng to/thu nhỏ quanh con trỏ. Kéo: dời sang trái/phải. Bấm (không kéo): chọn thời điểm.
         area := TouchArea {
             property <bool> dragged;
-            mouse-cursor: self.dragged ? MouseCursor.grabbing : Load.zoomed ? MouseCursor.grab : MouseCursor.pointer;
+            mouse-cursor: self.dragged && self.pressed ? MouseCursor.grabbing : Load.can-pan ? MouseCursor.grab : MouseCursor.pointer;
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                     self.dragged = false;
                     Load.pan-start();
                 }
+                if ((e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && self.dragged) { Load.pan-end(); }
             }
             moved => {
-                if (self.pressed && Load.zoomed && (self.dragged || abs(self.mouse-x - self.pressed-x) > 4px)) {
+                if (self.pressed && Load.can-pan && (self.dragged || abs(self.mouse-x - self.pressed-x) > 4px)) {
                     self.dragged = true;
                     Load.pan((self.pressed-x - self.mouse-x) / self.width);
                 }
             }
             clicked => {
                 if (!self.dragged) { Load.select(self.mouse-x / self.width); }
-                self.dragged = false;
             }
             scroll-event(e) => {
                 if (e.delta-y == 0) { return reject; }
@@ -177,7 +182,8 @@ export component LoadHistoryPage inherits VerticalLayout {
                     horizontal-stretch: 0;
                     Btn { text: "−"; enabled: Load.zoomed; tip: Tr.s("Load_ZoomOut"); clicked => { Load.zoom(0.5, 2); } }
                     Btn { text: "+"; enabled: Load.has-data; tip: Tr.s("Load_ZoomIn"); clicked => { Load.zoom(0.5, 0.5); } }
-                    if Load.zoomed: Btn { kind: link; text: Tr.s("Load_ZoomReset"); clicked => { Load.reset-zoom(); } }
+                    if Load.zoomed: VerticalLayout { alignment: center; Btn { kind: link; text: Tr.s("Load_ZoomReset"); clicked => { Load.reset-zoom(); } } }
+                    if Load.past: VerticalLayout { alignment: center; Btn { kind: link; text: Tr.s("Load_Now"); clicked => { Load.refresh(); } } }
                 }
                 Legend { text: "CPU"; color: Theme.chart; }
                 Legend { text: "RAM"; color: Theme.chart2; }

@@ -191,6 +191,7 @@ fn storage_round_trip_purge_and_unclean_run() {
     let day = sec(86400);
     assert_eq!(db.samples(t0(), day).unwrap().iter().map(|x| x.cpu).collect::<Vec<_>>(), [12.0, 99.0]);
     db.purge_load(day, day).unwrap();
+    assert_eq!(db.first_sample_at().unwrap(), None);
     assert!(db.samples(t0(), day).unwrap().is_empty() && db.incidents(t0()).unwrap().is_empty());
 }
 
@@ -230,4 +231,22 @@ fn chart_zoom_keeps_point_under_cursor_and_stays_inside() {
     assert_eq!(v.pan(all, 10.0).to, all.to);
     assert_eq!(v.pan(all, -10.0).from, all.from);
     assert_eq!(v.pan(all, 0.5), ChartView { from: t0() + TimeDelta::hours(12), to: t0() + TimeDelta::hours(18) });
+}
+
+#[test]
+fn chart_period_follows_the_view_into_the_past() {
+    let h = |a: i64, b: i64| ChartView { from: t0() + TimeDelta::hours(a), to: t0() + TimeDelta::hours(b) };
+    let all = h(0, 168);
+    let day = h(144, 168);
+    // Chưa phóng to vẫn kéo lùi được, dừng ở lần ghi cũ nhất.
+    assert_eq!(day.follow(day.pan(all, -0.5)), h(132, 156));
+    assert_eq!(day.follow(day.pan(all, -100.0)), h(0, 24));
+    // Đang phóng to: trong khoảng thì khoảng đứng yên, ra ngoài thì dời theo vừa đủ.
+    assert_eq!(day.follow(h(150, 152)), day);
+    assert_eq!(day.follow(h(140, 142)), h(140, 164));
+    assert_eq!(h(100, 124).follow(h(124, 126)), h(102, 126));
+    // Phần tải thêm không vượt quá dữ liệu đang có.
+    assert_eq!(day.widen(all, TimeDelta::hours(24)), h(120, 168));
+    assert!(all.contains(day) && !day.contains(h(143, 150)));
+    assert!(day.overlaps(h(0, 0).from, day.from) && !day.overlaps(h(0, 0).from, h(143, 143).to));
 }

@@ -355,7 +355,7 @@ pub fn pick_overloading<'a>(groups: &'a [AppGroup], foreground: Option<&str>, ke
     v
 }
 
-/// Khoảng đang xem trên biểu đồ (phóng to một đoạn trong khoảng đã tải `from`..`to`).
+/// Một khoảng thời gian trên biểu đồ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChartView {
     pub from: Utc,
@@ -387,7 +387,26 @@ impl ChartView {
         ChartView { from: self.from + shift, to: self.to + shift }.clamp_to(all)
     }
 
-    /// Đẩy vào trong khoảng đã tải, giữ nguyên bề rộng.
+    pub fn contains(&self, other: ChartView) -> bool {
+        self.from <= other.from && other.to <= self.to
+    }
+
+    pub fn overlaps(&self, from: Utc, to: Utc) -> bool {
+        from <= self.to && to >= self.from
+    }
+
+    /// Nới thêm `margin` mỗi bên, không ra ngoài `all`.
+    pub fn widen(self, all: ChartView, margin: TimeDelta) -> ChartView {
+        ChartView { from: (self.from - margin).max(all.from), to: (self.to + margin).min(all.to) }
+    }
+
+    /// Dời vừa đủ để chứa `inner` (hẹp hơn hoặc bằng), giữ nguyên bề rộng.
+    pub fn follow(self, inner: ChartView) -> ChartView {
+        let shift = (inner.from - self.from).min(TimeDelta::zero()) + (inner.to - self.to).max(TimeDelta::zero());
+        ChartView { from: self.from + shift, to: self.to + shift }
+    }
+
+    /// Đẩy vào trong khoảng `all`, giữ nguyên bề rộng.
     fn clamp_to(self, all: ChartView) -> ChartView {
         let span = TimeDelta::milliseconds(self.span_ms().min(all.span_ms()));
         let from = self.from.max(all.from).min(all.to - span);
