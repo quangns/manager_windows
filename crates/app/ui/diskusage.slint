@@ -26,6 +26,11 @@ export global DiskUse {
     callback toggle(int);
     // Thực đơn chuột phải: 0 mở, 1 chép đường dẫn, 2 xoá, 3 quét riêng.
     callback act(int, int);
+    // Dòng "Đã chọn…"; rỗng khi chưa tick mục nào.
+    in property <string> picked;
+    callback pick(int, bool);
+    callback unpick;
+    callback recycle;
 }
 
 component Total inherits Card {
@@ -81,7 +86,11 @@ export component DiskUsagePage inherits VerticalLayout {
         if DiskUse.ready && DiskUse.errors != "": Muted { text: DiskUse.errors; color: Theme.warning; font-size: 12px; vertical-stretch: 0; }
         if DiskUse.ready: HorizontalLayout {
             vertical-stretch: 0;
+            spacing: 10px;
             CardTitle { text: DiskUse.view == 0 ? Tr.s("Disk_TreeTitle") : Tr.s("Disk_FilesTitle"); horizontal-stretch: 1; }
+            if DiskUse.picked != "": Muted { text: DiskUse.picked; vertical-alignment: center; }
+            if DiskUse.picked != "": Btn { text: Tr.s("Disk_Unpick"); enabled: !App.states[4].busy; clicked => { DiskUse.unpick(); } }
+            if DiskUse.picked != "": Btn { kind: primary; text: Tr.s("Disk_Recycle"); enabled: !App.states[4].busy; clicked => { DiskUse.recycle(); } }
             Segments { options: [Tr.s("Disk_ViewTree"), Tr.s("Disk_ViewFiles")]; index: DiskUse.view; selected(i) => { DiskUse.view = i; } }
         }
         if DiskUse.ready && DiskUse.view == 0: Card {
@@ -91,6 +100,7 @@ export component DiskUsagePage inherits VerticalLayout {
                 data: DiskUse.tree;
                 row-height: 30px;
                 menu: [Tr.s("Disk_OpenExplorer"), Tr.s("Disk_CopyPath"), Tr.s("Disk_Recycle"), Tr.s("Disk_ScanHere")];
+                toggled(r, c, on) => { DiskUse.pick(r, on); }
                 menu-action(r, k) => { DiskUse.act(r, k); }
                 action(r, c, k) => { DiskUse.toggle(r); }
                 opened(r) => { DiskUse.toggle(r); }
@@ -103,6 +113,7 @@ export component DiskUsagePage inherits VerticalLayout {
                 data: DiskUse.top;
                 row-height: 44px;
                 menu: [Tr.s("Disk_OpenExplorer"), Tr.s("Disk_CopyPath"), Tr.s("Disk_Recycle")];
+                toggled(r, c, on) => { DiskUse.pick(r, on); }
                 menu-action(r, k) => { DiskUse.act(r, k); }
                 action(r, c, k) => { DiskUse.act(r, 0); }
                 opened(r) => { DiskUse.act(r, 0); }

@@ -25,6 +25,8 @@ pub struct CleanupConfig {
     #[serde(with = "local_time")]
     pub last_run_local: Option<NaiveDateTime>,
     pub suggestion_roots: Vec<String>,
+    /// Ổ người dùng đã bỏ tick trong "Gợi ý dọn file" ("D:"); ổ khác ổ Windows mặc định được quét.
+    pub suggestion_skipped_drives: Vec<String>,
     pub suggestions: SuggestionOptions,
 }
 
@@ -35,6 +37,7 @@ impl Default for CleanupConfig {
             enabled_rule_ids: None,
             last_run_local: None,
             suggestion_roots: ["Downloads", "Desktop", "Documents", "Videos"].map(|d| format!("%USERPROFILE%\\{d}")).to_vec(),
+            suggestion_skipped_drives: vec![],
             suggestions: Default::default(),
         }
     }

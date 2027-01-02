@@ -117,7 +117,9 @@ fn app_list(v: &[Leftover]) -> String {
 }
 
 fn leftovers() -> Vec<Leftover> {
-    bridge::ask(cmd::LEFTOVERS, ()).unwrap_or_default()
+    let v: Vec<Leftover> = bridge::ask(cmd::LEFTOVERS, ()).unwrap_or_default();
+    v.iter().for_each(|g| _ = describe(&g.name, g.path.as_deref())); // đọc sẵn tên app ở luồng nền
+    v
 }
 
 pub struct ProcessesTab {

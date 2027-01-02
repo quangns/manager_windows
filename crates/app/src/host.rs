@@ -192,8 +192,13 @@ fn beside(file: &str) -> Option<String> {
 pub fn describe(name: &str, path: Option<&str>) -> String {
     static CACHE: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
     let Some(path) = path else { return name.into() };
-    let mut guard = CACHE.lock().unwrap();
-    let cache = guard.get_or_insert_default();
-    let d = cache.entry(path.to_lowercase()).or_insert_with(|| files::description(path));
-    d.clone().unwrap_or_else(|| name.into())
+    let key = path.to_lowercase();
+    let known = CACHE.lock().unwrap().get_or_insert_default().get(&key).cloned();
+    // Đọc file ngoài khoá: luồng giao diện không phải chờ luồng nền đang đọc ổ đĩa.
+    let d = known.unwrap_or_else(|| {
+        let d = files::description(path);
+        CACHE.lock().unwrap().get_or_insert_default().insert(key, d.clone());
+        d
+    });
+    d.unwrap_or_else(|| name.into())
 }

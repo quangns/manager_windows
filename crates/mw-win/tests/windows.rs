@@ -178,6 +178,18 @@ fn reads_meters_and_hardware() {
     assert!(!disks.is_empty());
     println!("{:?}", hardware::events(30));
     assert!(!files::fixed_drives().is_empty());
+    println!("ổ dữ liệu: {:?}", files::data_drives());
+}
+
+/// Ổ `subst` chỉ là tên khác của một thư mục: quét cả hai là thấy mỗi file hai lần.
+#[test]
+fn subst_drive_is_not_a_data_drive() {
+    assert!(files::on_disk(sys::system_drive()));
+    let dir = std::env::temp_dir();
+    assert!(Command::new("subst.exe").args(["Q:", dir.to_str().unwrap()]).status().unwrap().success());
+    let (listed, real) = (files::fixed_drives().iter().any(|d| d.root == "Q:\\"), files::on_disk("Q:\\"));
+    let _ = Command::new("subst.exe").args(["Q:", "/D"]).status();
+    assert!(listed && !real, "{listed} {real}");
 }
 
 /// Máy của GitHub Actions chạy test bằng quyền admin nên đo được thật.

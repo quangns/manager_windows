@@ -50,8 +50,8 @@ impl FileEntry {
     }
 }
 
-/// Mọi file dưới `root`. `skip` nhận tên thư mục con, trả true để bỏ qua cả nhánh.
-pub fn for_each_file(root: &str, recursive: bool, skip: &dyn Fn(&str) -> bool, ct: &Cancel, f: &mut dyn FnMut(FileEntry)) {
+/// Mọi file dưới `root`. `skip` nhận đường dẫn thư mục con, trả true để bỏ qua cả nhánh.
+pub fn for_each_file(root: &str, recursive: bool, skip: &dyn Fn(&Path) -> bool, ct: &Cancel, f: &mut dyn FnMut(FileEntry)) {
     match fs::symlink_metadata(root) {
         Ok(m) if m.is_dir() && !is_reparse(&m) => {}
         _ => return,
@@ -68,8 +68,9 @@ pub fn for_each_file(root: &str, recursive: bool, skip: &dyn Fn(&str) -> bool, c
                 continue;
             }
             if m.is_dir() {
-                if recursive && !skip(&e.file_name().to_string_lossy()) {
-                    stack.push(e.path());
+                let p = e.path();
+                if recursive && !skip(&p) {
+                    stack.push(p);
                 }
             } else {
                 f(FileEntry::new(e.path().to_string_lossy().into_owned(), &m));

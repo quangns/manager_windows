@@ -1,8 +1,8 @@
-//! Gợi ý file: quét các thư mục cá nhân, chỉ đưa vào Thùng rác khi người dùng chọn.
+//! Gợi ý file: quét các thư mục cá nhân và các ổ dữ liệu, chỉ đưa vào Thùng rác khi người dùng chọn.
 use super::*;
 use crate::texts::number;
 use mw_core::cleanup::Deleter;
-use mw_core::suggestions::{self, FileSuggestion, SuggestionKind};
+use mw_core::suggestions::{self, FileSuggestion, Scope, SuggestionKind};
 use mw_core::util::*;
 use mw_win::{files, sys};
 use std::time::Instant;
@@ -30,6 +30,9 @@ pub struct SuggestionsTab {
     items: Rc<RefCell<Items>>,
     grid: Grid,
     rows: Rc<Big>,
+    /// Tên các ổ đang hiện ("D:"), đúng thứ tự ô tick.
+    drives: RefCell<Vec<String>>,
+    running: RefCell<Option<Cancel>>,
 }
 
 impl SuggestionsTab {
@@ -43,13 +46,17 @@ impl SuggestionsTab {
             vec![check(*on), badge(kind_name(s.kind), tone::NORMAL, ""), txt(s.path.as_str()).tip(s.path.as_str()), num(format_bytes(s.size)), num(used), links(&[&t("Sug_OpenFolder")])].into()
         };
         let columns = vec![fixed("", 24.0), fixed("Col_Kind", 140.0).sort(), flex("Col_Path", 1.0).sort(), fixed("Col_Size", 90.0).right().sort(), fixed("Col_LastUsed", 100.0).right().sort(), fixed("", 100.0)];
-        let me = Rc::new(SuggestionsTab { ctx, items, grid: Grid::new(columns, (usize::MAX, false)), rows: Big::new(make) });
+        let me = Rc::new(SuggestionsTab { ctx, items, grid: Grid::new(columns, (usize::MAX, false)), rows: Big::new(make), drives: Default::default(), running: Default::default() });
         let win = me.ctx.win();
         let g = win.global::<Suggest>();
         g.set_roots(me.ctx.host.config().cleanup.suggestion_roots.join("\n").into());
         me.labels();
         let a = me.clone();
         g.on_scan(move || a.scan());
+        let a = me.clone();
+        g.on_stop(move || _ = a.running.borrow().as_ref().inspect(|c| c.cancel()));
+        let a = me.clone();
+        g.on_pick_drive(move |i, on| a.pick_drive(i as usize, on));
         let a = me.clone();
         g.on_recycle(move || a.recycle());
         let a = me.clone();
@@ -128,15 +135,53 @@ impl SuggestionsTab {
         self.ctx.win().global::<Suggest>().set_summary(f("Sug_Selected", &[("count", &number(n)), ("size", &format_bytes(size))]).into());
     }
 
+    /// Đọc lại danh sách ổ mỗi lần mở tab: ổ có thể mới cắm vào hoặc rút ra.
+    fn load_drives(self: &Rc<Self>) {
+        let me = self.clone();
+        work(files::data_drives, move |v| {
+            let skipped = me.ctx.host.config().cleanup.suggestion_skipped_drives.clone();
+            let pick = |d: &files::Drive| {
+                let space = f("Sug_DriveFree", &[("free", &format_bytes(d.free)), ("total", &format_bytes(d.total))]);
+                let name = format!("{} {}", dashboard::drive_name(d), d.label);
+                DrivePick { text: format!("{} · {space}", name.trim_end()).into(), on: !contains_ci(&skipped, dashboard::drive_name(d)) }
+            };
+            me.ctx.win().global::<Suggest>().set_drives(slint::ModelRc::new(VecModel::from_iter(v.iter().map(pick))));
+            *me.drives.borrow_mut() = v.iter().map(|d| dashboard::drive_name(d).to_string()).collect();
+        });
+    }
+
+    fn pick_drive(&self, i: usize, on: bool) {
+        let Some(name) = self.drives.borrow().get(i).cloned() else { return };
+        let model = self.ctx.win().global::<Suggest>().get_drives();
+        if let Some(row) = model.row_data(i) {
+            model.set_row_data(i, DrivePick { on, ..row });
+        }
+        self.ctx.save(|c| {
+            let v = &mut c.cleanup.suggestion_skipped_drives;
+            v.retain(|d| !eq_ci(d, &name));
+            if !on {
+                v.push(name);
+            }
+        });
+    }
+
     fn scan(self: &Rc<Self>) {
+        if self.ctx.busy(TAB) {
+            return;
+        }
         let win = self.ctx.win();
         let roots = lines(&win.global::<Suggest>().get_roots());
         self.ctx.save(|c| c.cleanup.suggestion_roots = roots.clone());
-        let mut opt = self.ctx.host.config().cleanup.suggestions.clone();
+        let config = self.ctx.host.config();
+        let (mut opt, skipped, moved) = (config.cleanup.suggestions.clone(), config.cleanup.suggestion_skipped_drives.clone(), config.relocation.default_target_root.clone());
         opt.last_access_reliable = sys::last_access_reliable();
         win.global::<Suggest>().set_last_access_off(!opt.last_access_reliable);
-        let me = self.clone();
-        let job = move |_: &Host| {
+        let ct = Cancel::default();
+        *self.running.borrow_mut() = Some(ct.clone());
+        win.global::<Suggest>().set_scanning(true);
+        let (me, stop) = (self.clone(), ct.clone());
+        let job = move |host: &Host| {
+            sys::calm_thread();
             let last = StdCell::new(Instant::now() - Duration::from_secs(1));
             let progress = |p: &str| {
                 if last.get().elapsed().as_millis() > 200 {
@@ -145,11 +190,17 @@ impl SuggestionsTab {
                     on_ui(move || with_ui(|u| u.ctx.status(TAB, s)));
                 }
             };
-            let roots: Vec<String> = roots.iter().map(|r| expand_env(r)).collect();
-            suggestions::scan(&roots, &opt, now(), &progress, &Cancel::default())
+            let drives = files::data_drives().into_iter().filter(|d| !contains_ci(&skipped, dashboard::drive_name(d))).map(|d| d.root).collect();
+            // Data app đã chuyển sang ổ khác vẫn đang được app dùng. Đích chuyển là cả ổ thì chỉ giữ các thư mục đã chuyển.
+            let mut keep: Vec<String> = host.db.active_relocations().unwrap_or_default().into_iter().flat_map(|r| [r.target, r.backup]).collect();
+            keep.push(moved);
+            let scope = Scope { folders: roots.iter().map(|r| expand_env(r)).collect(), drives, keep };
+            suggestions::scan(&scope, &opt, now(), &progress, &ct)
         };
         self.ctx.run(TAB, job, move |found| {
-            let status = f("Sug_Found", &[("count", &number(found.len() as i64)), ("size", &format_bytes(found.iter().map(|s| s.size).sum()))]);
+            *me.running.borrow_mut() = None;
+            me.ctx.win().global::<Suggest>().set_scanning(false);
+            let status = f(if stop.is_set() { "Sug_Stopped" } else { "Sug_Found" }, &[("count", &number(found.len() as i64)), ("size", &format_bytes(found.iter().map(|s| s.size).sum()))]);
             me.items.borrow_mut().all = found.into_iter().take(5000).map(|s| (s, false)).collect();
             me.arrange();
             status
@@ -177,8 +228,11 @@ impl SuggestionsTab {
 }
 
 impl Page for Rc<SuggestionsTab> {
-    fn show(&self) {}
+    fn show(&self) {
+        self.load_drives();
+    }
     fn relabel(&self) {
         self.labels();
+        self.load_drives();
     }
 }

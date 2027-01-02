@@ -32,8 +32,11 @@ use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::ValidateRect;
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TABS: [&str; 13] = ["dashboard", "health", "cleanup", "suggestions", "diskusage", "relocation", "usage", "processes", "loadhistory", "hibernation", "priority", "tools", "settings"];
@@ -101,7 +104,7 @@ impl Ctx {
     }
 
     fn message(&self, text: &str, style: MESSAGEBOX_STYLE) -> bool {
-        let r = unsafe { MessageBoxW(Some(self.hwnd()), Wide::new(text).p(), Wide::new(t("App_Title")).p(), style) };
+        let r = self.dialog(|h| unsafe { MessageBoxW(Some(h), Wide::new(text).p(), Wide::new(t("App_Title")).p(), style) });
         r == IDYES || r == IDOK
     }
     fn confirm(&self, text: &str) -> bool {
@@ -111,10 +114,48 @@ impl Ctx {
         self.message(text, MB_OK | MB_ICONINFORMATION);
     }
 
+    /// Mọi hộp thoại của Windows mở từ giao diện phải đi qua đây, xem [`Modal`].
+    fn dialog<R>(&self, show: impl FnOnce(HWND) -> R) -> R {
+        let _quiet = Modal::new(self.hwnd(), self.win.clone());
+        show(self.hwnd())
+    }
+
     /// Lưu cấu hình rồi báo phần chạy ngầm đọc lại.
     fn save(&self, change: impl FnOnce(&mut mw_core::config::AppConfig)) {
         let _ = self.host.update(change);
         work(|| bridge::tell(cmd::RELOAD, ()), |_| {});
+    }
+}
+
+/// Hộp thoại của Windows mở ngay trong lúc xử lý nút bấm thì winit chưa vẽ được: mỗi WM_PAINT nó lại xin vẽ lần nữa,
+/// lặp vô tận, ăn trọn một nhân CPU và hộp thoại phải chờ rất lâu mới hiện. Nên tạm coi như đã vẽ, đóng hộp thoại mới vẽ bù.
+struct Modal(HWND, slint::Weak<MainWindow>);
+
+const MODAL_ID: usize = 1;
+
+unsafe extern "system" fn skip_paint(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        if msg == WM_PAINT {
+            let _ = ValidateRect(Some(h), None);
+            return LRESULT(0);
+        }
+        DefSubclassProc(h, msg, w, l)
+    }
+}
+
+impl Modal {
+    fn new(h: HWND, win: slint::Weak<MainWindow>) -> Self {
+        let _ = unsafe { SetWindowSubclass(h, Some(skip_paint), MODAL_ID, 0) };
+        Modal(h, win)
+    }
+}
+
+impl Drop for Modal {
+    fn drop(&mut self) {
+        let _ = unsafe { RemoveWindowSubclass(self.0, Some(skip_paint), MODAL_ID) };
+        if let Some(win) = self.1.upgrade() {
+            win.window().request_redraw();
+        }
     }
 }
 
@@ -212,10 +253,29 @@ impl Ui {
             return;
         }
         self.apply_theme();
+        // Có thể vừa kéo sang màn hình khác hoặc đổi độ phóng to.
+        let b = desktop::bounds(self.ctx.hwnd());
+        let (x, y) = (b.x + b.w / 2, b.y + b.h / 2);
+        let (_, work_area) = desktop::monitor_at(x, y);
+        fit(&self.ctx.win(), work_area.w, work_area.h, crate::agent::scale_at(x, y));
         if let Some(p) = self.pages.get(self.current.get()) {
             p.tick();
         }
     }
+}
+
+/// Bề rộng, bề cao (pixel) mà viền và thanh tiêu đề của Windows thêm vào cửa sổ.
+fn frame(scale: f64) -> (i32, i32) {
+    let mut r = RECT::default();
+    let _ = unsafe { AdjustWindowRectExForDpi(&mut r, WS_OVERLAPPEDWINDOW, false, WS_EX_APPWINDOW, (96.0 * scale).round() as u32) };
+    (r.right - r.left, r.bottom - r.top)
+}
+
+/// Cho cỡ tối thiểu của cửa sổ biết vùng làm việc rộng bao nhiêu (pixel).
+fn fit(win: &MainWindow, work_w: i32, work_h: i32, scale: f64) {
+    let (w, h) = frame(scale);
+    win.set_fit_width(((work_w - w) as f64 / scale).floor() as f32);
+    win.set_fit_height(((work_h - h) as f64 / scale).floor() as f32);
 }
 
 thread_local!(static UI: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) });
@@ -264,10 +324,13 @@ pub fn run(tab: Option<String>) -> Result<(), String> {
     let p = desktop::cursor();
     let (_, work_area) = desktop::monitor_at(p.x, p.y);
     let scale = crate::agent::scale_at(p.x, p.y);
-    let size = |want: f64, have: i32| (want * scale).min(have as f64 - 40.0 * scale).max(320.0) as u32;
-    let (w, h) = (size(1240.0, work_area.w), size(800.0, work_area.h));
-    win.window().set_size(PhysicalSize::new(w, h));
-    win.window().set_position(PhysicalPosition::new(work_area.x + (work_area.w - w as i32) / 2, work_area.y + (work_area.h - h as i32) / 2));
+    // `set_size` là phần bên trong: phải chừa cả viền và thanh tiêu đề, không thì cửa sổ thò xuống dưới taskbar.
+    let (frame_w, frame_h) = frame(scale);
+    let size = |want: f64, have: i32, frame: i32| (want * scale).min((have - frame) as f64 - 16.0 * scale).max(320.0) as i32;
+    let (w, h) = (size(1240.0, work_area.w, frame_w), size(800.0, work_area.h, frame_h));
+    fit(&win, work_area.w, work_area.h, scale);
+    win.window().set_size(PhysicalSize::new(w as u32, h as u32));
+    win.window().set_position(PhysicalPosition::new(work_area.x + (work_area.w - w - frame_w) / 2, work_area.y + (work_area.h - h - frame_h) / 2));
 
     app.on_navigate(|name| with_ui(|u| u.navigate(&name)));
     win.on_tab_changed(|i| with_ui(|u| u.tab_changed(i as usize)));

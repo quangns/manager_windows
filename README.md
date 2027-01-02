@@ -81,6 +81,8 @@ Giao diện tiếng Việt và tiếng Anh, chế độ sáng/tối. Dữ liệu
   - file lớn;
   - bộ cài cũ trong Downloads;
   - **file trùng nội dung** (so mã băm).
+- Quét các thư mục cá nhân và **cả các ổ khác** (D:, E:…). Bỏ tick ổ nào không muốn quét; bấm "Dừng" để ngừng giữa chừng.
+- Khi quét cả ổ, app bỏ qua thư mục Windows, thư mục game, phần mềm và data app đã chuyển sang ổ đó.
 - App chỉ gợi ý, không bao giờ tự xoá. File bạn chọn xoá được chuyển vào Thùng rác.
 
 ### Phân tích dung lượng ổ đĩa (kiểu TreeSize)

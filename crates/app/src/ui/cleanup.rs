@@ -8,7 +8,7 @@ use mw_core::ipc::{self, CleanupDone, RuleEstimate, RunCleanup};
 use mw_core::schedule::{Day, Frequency};
 use mw_core::storage::CleanupRun;
 use mw_core::util::*;
-use mw_win::files;
+use mw_win::{files, sys};
 
 const TAB: usize = 2;
 const FREQUENCIES: [Frequency; 3] = [Frequency::Off, Frequency::Daily, Frequency::Weekly];
@@ -188,6 +188,7 @@ impl CleanupTab {
         let rules: Vec<CleanupRule> = self.rules.borrow().iter().filter(|r| r.rule.scope == RuleScope::User).map(|r| r.rule.clone()).collect();
         let me = self.clone();
         let job = move |_: &Host| {
+            sys::calm_thread();
             let plan = plan(&rules, now(), &files::Shell, &Cancel::default());
             (plan, service::<Vec<RuleEstimate>>(ipc::cmd::PREVIEW_SYSTEM_CLEANUP, ()))
         };
@@ -260,6 +261,7 @@ impl CleanupTab {
         let (old, kept) = (self.plan.take(), self.kept.take());
         let me = self.clone();
         let job = move |host: &Host| {
+            sys::calm_thread();
             let ct = Cancel::default();
             let mut p = old.unwrap_or_else(|| plan(&user_rules, now(), &files::Shell, &ct)).without(&kept);
             p.rules.retain(|r| user_ids.contains(&r.rule.id));

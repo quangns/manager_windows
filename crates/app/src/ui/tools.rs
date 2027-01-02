@@ -107,7 +107,7 @@ impl ToolsTab {
         let a = me.clone();
         g.on_browse(move || {
             let now = host::capture_folder(&a.ctx.host.config().tools.capture);
-            if let Some(p) = files::pick_folder(a.ctx.hwnd(), &now.to_string_lossy()) {
+            if let Some(p) = a.ctx.dialog(|h| files::pick_folder(h, &now.to_string_lossy())) {
                 a.save(|c| c.capture.save_folder = p);
             }
         });

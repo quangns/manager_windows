@@ -1,15 +1,22 @@
 import { Theme, Tr } from "theme.slint";
 import { Icons } from "icons.slint";
 import { App } from "app.slint";
-import { Btn, Body, Card, Combo, DataTable, Header, Muted, Notice, StatusBar, Table, TextArea, Txt } from "widgets.slint";
+import { Btn, Body, Card, Check, Combo, DataTable, Header, Muted, Notice, StatusBar, Table, TextArea, Txt } from "widgets.slint";
+
+export struct DrivePick { text: string, on: bool }
 
 export global Suggest {
+    // Các ổ ngoài ổ Windows, tick là quét trọn ổ.
+    in property <[DrivePick]> drives;
+    callback pick-drive(int, bool);
+    callback stop;
     in-out property <string> roots;
     in property <bool> last-access-off;
     in property <[string]> kinds;
     in-out property <int> kind;
     in property <string> summary;
     in property <Table> files;
+    in property <bool> scanning;
     callback scan;
     callback select-all;
     callback recycle;
@@ -23,6 +30,7 @@ export component SuggestionsPage inherits VerticalLayout {
     Header {
         title: Tr.s("Tab_Suggestions");
         subtitle: Tr.s("Sug_Note");
+        if Suggest.scanning: Btn { text: Tr.s("Disk_Stop"); clicked => { Suggest.stop(); } }
         Btn { kind: primary; text: Tr.s("Sug_Scan"); enabled: !App.states[3].busy; clicked => { Suggest.scan(); } }
     }
     Body {
@@ -32,6 +40,22 @@ export component SuggestionsPage inherits VerticalLayout {
             vertical-stretch: 0;
             Txt { text: Tr.s("Sug_Roots"); font-weight: 500; }
             TextArea { height: 92px; text <=> Suggest.roots; }
+            if Suggest.drives.length > 0: Txt { text: Tr.s("Sug_Drives"); font-weight: 500; }
+            if Suggest.drives.length > 0: picks := Rectangle {
+                vertical-stretch: 0;
+                height: ceil(Suggest.drives.length / 3) * 26px;
+                for d[i] in Suggest.drives: Check {
+                    x: mod(i, 3) * picks.width / 3;
+                    y: floor(i / 3) * 26px;
+                    width: picks.width / 3 - 12px;
+                    height: 24px;
+                    text: d.text;
+                    checked: d.on;
+                    enabled: !App.states[3].busy;
+                    toggled(on) => { Suggest.pick-drive(i, on); }
+                }
+            }
+            if Suggest.drives.length > 0: Muted { text: Tr.s("Sug_DrivesNote"); font-size: 12px; }
             if Suggest.last-access-off: Notice { text: Tr.s("Sug_LastAccessOff"); }
         }
         HorizontalLayout {

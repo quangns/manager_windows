@@ -57,8 +57,11 @@ export component MainWindow inherits Window {
     icon: @image-url("../assets/app.png");
     preferred-width: 1240px;
     preferred-height: 800px;
-    min-width: 1000px;
-    min-height: 640px;
+    // Chỗ trống tối đa trên màn hình (trừ taskbar và viền cửa sổ). Cỡ tối thiểu vượt quá thì phóng to sẽ che taskbar.
+    in property <length> fit-width: 1000px;
+    in property <length> fit-height: 640px;
+    min-width: min(1000px, root.fit-width);
+    min-height: min(640px, root.fit-height);
     background: Theme.canvas;
     default-font-family: "Be Vietnam Pro";
     default-font-size: 13px;
@@ -103,6 +106,8 @@ export component MainWindow inherits Window {
                     { key: "Tab_Tools", icon: Icons.wrench-screwdriver },
                     { key: "Tab_Settings", icon: Icons.settings },
                 ]: NavItem {
+                    // Màn hình thấp: thu các mục lại cho đủ chỗ.
+                    height: clamp((root.fit-height - 156px) / 13 - 2px, 24px, 38px);
                     text: Tr.s(item.key);
                     icon: item.icon;
                     selected: App.tab == i;
