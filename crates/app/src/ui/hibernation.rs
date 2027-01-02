@@ -158,7 +158,10 @@ impl HibernationTab {
             for p in process::snapshot() {
                 *ram.entry(p.name.to_lowercase()).or_default() += p.ram;
             }
-            Read { status: ask(cmd::STATUS, ()).unwrap_or_default(), ram }
+            let status: Status = ask(cmd::STATUS, ()).unwrap_or_default();
+            // Đọc sẵn tên app ở đây (phải mở từng file exe), luồng giao diện chỉ lấy lại.
+            status.candidates.iter().for_each(|c| _ = describe(&c.name, c.path.as_deref()));
+            Read { status, ram }
         };
         work(job, move |r| {
             me.reading.set(false);

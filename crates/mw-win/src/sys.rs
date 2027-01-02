@@ -102,6 +102,12 @@ pub fn windows_dir() -> &'static str {
 }
 
 /// Gốc ổ hệ thống, ví dụ C:\.
+/// Việc nặng chạy lâu (quét ổ, tính mã băm, dọn): nhường CPU cho app người dùng đang mở.
+pub fn calm_thread() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+}
+
 pub fn system_drive() -> &'static str {
     &windows_dir()[..3]
 }

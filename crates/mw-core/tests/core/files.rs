@@ -122,6 +122,56 @@ fn default_rules_and_profiles_are_valid() {
     assert_eq!(CiSet::new(profiles.iter().map(|p| &p.id)).len(), profiles.len());
 }
 
+fn folders(v: &[&str]) -> Scope {
+    Scope { folders: s(v), ..Default::default() }
+}
+
+#[test]
+fn whole_drive_skips_programs_and_moved_app_data() {
+    let t = TempDir::new();
+    let big = |p: &str, b: u8| t.filled(p, 2 << 20, days(400), b);
+    big("Phim/cu.mkv", 1);
+    big("game/data.pak", 2);
+    t.file("game/play.exe", 10, None);
+    t.file("game/engine.dll", 10, None);
+    big("tool/res/old.bin", 3);
+    t.file("tool/unins000.exe", 10, None);
+    big("SteamLibrary/x/y.bin", 4);
+    big("$RECYCLE.BIN/z.bin", 5);
+    big("AppDataMoved/Zalo/msg.bin", 6);
+    big("pagefile.sys", 7);
+    t.file("Downloads/setup.exe", 10, days(60));
+    t.file("Phim/le.exe", 10, days(60));
+    let scope = Scope { drives: vec![t.path()], keep: vec![t.dir("AppDataMoved")], ..Default::default() };
+    let r = scan(&scope, &Default::default(), now(), &|_| {}, &ct());
+    let mut found: Vec<_> = r.iter().map(|x| (file_name(&x.path), x.kind)).collect();
+    found.sort_by_key(|x| x.0);
+    assert_eq!(found, [("cu.mkv", SuggestionKind::Stale), ("setup.exe", SuggestionKind::OldInstaller)]);
+    // Người dùng tự gõ thư mục thì quét đúng thư mục đó, kể cả thư mục bị bỏ qua khi quét cả ổ.
+    let scope = Scope { folders: vec![t.dir("game")], ..scope };
+    assert!(scan(&scope, &Default::default(), now(), &|_| {}, &ct()).iter().any(|x| x.path.ends_with("data.pak")));
+}
+
+/// Gốc lồng nhau hoặc gõ hai lần: file không được thành bản trùng của chính nó.
+#[test]
+fn nested_roots_do_not_report_a_file_twice() {
+    let t = TempDir::new();
+    t.file("docs/a.bin", 3 << 20, days(400));
+    let docs = t.dir("docs");
+    let scope = Scope { folders: vec![docs.clone(), format!("{docs}/"), t.path()], drives: vec![t.path()], ..Default::default() };
+    let r = scan(&scope, &Default::default(), now(), &|_| {}, &ct());
+    assert_eq!(r.iter().map(|x| x.kind).collect::<Vec<_>>(), [SuggestionKind::Stale]);
+}
+
+#[test]
+fn cancelled_scan_returns_nothing_more() {
+    let t = TempDir::new();
+    t.file("a.bin", 3 << 20, days(400));
+    let c = ct();
+    c.cancel();
+    assert!(scan(&folders(&[&t.path()]), &Default::default(), now(), &|_| {}, &c).is_empty());
+}
+
 #[test]
 fn finds_stale_large_and_duplicate_files() {
     let t = TempDir::new();
@@ -132,7 +182,7 @@ fn finds_stale_large_and_duplicate_files() {
     let b = t.file("docs/copy2.bin", 3 << 20, days(20));
     t.file("AppData/skip.bin", 3 << 20, days(999));
     let opt = SuggestionOptions { large_file_bytes: 10 << 20, ..Default::default() };
-    let r = scan(&[t.path()], &opt, now(), &|_| {}, &ct());
+    let r = scan(&folders(&[&t.path()]), &opt, now(), &|_| {}, &ct());
     let has = |x: &str| r.iter().any(|f| f.path.contains(x));
     assert!(r.iter().any(|x| x.kind == SuggestionKind::Stale && x.path.ends_with("old.pdf")));
     assert!(!has("recent.pdf") && !has("tiny-old.txt") && !has("AppData"));
@@ -159,7 +209,7 @@ fn different_content_same_size_is_not_duplicate() {
     let mut data = std::fs::read(&b).unwrap();
     *data.last_mut().unwrap() = 1; // khác ở cuối file, phần đầu 64 KB giống nhau
     std::fs::write(&b, data).unwrap();
-    assert!(find_duplicates(walker::files(&t.path(), &ct()), &ct()).is_empty());
+    assert!(find_duplicates(walker::files(&t.path(), &ct()), &|_| {}, &ct()).is_empty());
 }
 
 #[test]

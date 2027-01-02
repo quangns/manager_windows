@@ -4,7 +4,7 @@ use crate::mover::{self, Failure};
 use mw_core::i18n::lang;
 use mw_core::relocation::*;
 use mw_core::util::*;
-use mw_win::files;
+use mw_win::{files, sys};
 
 const TAB: usize = 5;
 
@@ -50,18 +50,14 @@ impl RelocationTab {
         g.on_browse(move || {
             let win = a.ctx.win();
             let g = win.global::<Reloc>();
-            if let Some(p) = files::pick_folder(a.ctx.hwnd(), &g.get_target()) {
+            if let Some(p) = a.ctx.dialog(|h| files::pick_folder(h, &g.get_target())) {
                 g.set_target(p.into());
             }
         });
         let a = me.clone();
         g.on_detect(move || {
-            let me = a.clone();
             a.save_target();
-            a.act(|_| Ok(String::new()), move |_| {
-                let v = me.found.borrow();
-                f("Reloc_DetectResult", &[("count", &v.len()), ("size", &format_bytes(v.iter().filter(|d| d.link_target.is_none()).map(|d| d.bytes).sum()))])
-            });
+            a.detect(None);
         });
         let a = me.clone();
         g.on_select(move |i| {
@@ -129,25 +125,42 @@ impl RelocationTab {
         }
     }
 
-    /// Làm một việc rồi dò lại các thư mục. `job` trả câu trạng thái, lỗi thì hiện thêm hộp thoại.
+    /// Dò các thư mục (phải cộng dung lượng cả AppData nên lâu). `after`: câu báo kết quả việc vừa làm, giữ lại sau khi dò.
+    fn detect(self: &Rc<Self>, after: Option<String>) {
+        let me = self.clone();
+        let job = |host: &Host| {
+            sys::calm_thread();
+            mover::detect(host)
+        };
+        self.ctx.run(TAB, job, move |found| {
+            let size = found.iter().filter(|d| d.link_target.is_none()).map(|d| d.bytes).sum();
+            let text = f("Reloc_DetectResult", &[("count", &found.len()), ("size", &format_bytes(size))]);
+            *me.found.borrow_mut() = found;
+            me.selected.set(usize::MAX);
+            me.fill();
+            after.unwrap_or(text)
+        });
+    }
+
+    /// Làm một việc, báo kết quả ngay rồi mới dò lại các thư mục. `job` trả câu trạng thái, lỗi thì hiện thêm hộp thoại.
     fn act(self: &Rc<Self>, job: impl FnOnce(&Host) -> Result<String, String> + Send + 'static, done: impl FnOnce(String) -> String + 'static) {
         let me = self.clone();
         let all = move |host: &Host| {
             let r = job(host);
-            (r, mover::detect(host), history(host))
+            (r, history(host))
         };
-        self.ctx.run(TAB, all, move |(r, found, records)| {
-            *me.found.borrow_mut() = found;
+        self.ctx.run(TAB, all, move |(r, records)| {
             *me.history.borrow_mut() = records;
-            me.selected.set(usize::MAX);
             me.fill();
-            match r {
+            let s = match r {
                 Ok(s) => done(s),
                 Err(e) => {
                     me.ctx.info(&e);
                     e
                 }
-            }
+            };
+            me.detect(Some(s.clone()));
+            s
         });
     }
 

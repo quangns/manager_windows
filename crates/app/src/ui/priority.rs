@@ -98,7 +98,7 @@ impl PriorityTab {
         g.on_add(move || a.add());
         let a = me.clone();
         g.on_pick(move || {
-            if let Some(p) = files::pick_file(a.ctx.hwnd(), &[("Excel", "*.xlsx;*.xlsm;*.xlsb;*.xls")]) {
+            if let Some(p) = a.ctx.dialog(|h| files::pick_file(h, &[("Excel", "*.xlsx;*.xlsm;*.xlsb;*.xls")])) {
                 a.analyze(p);
             }
         });

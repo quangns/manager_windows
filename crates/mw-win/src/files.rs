@@ -99,6 +99,31 @@ pub fn all_drives() -> Vec<Drive> {
     drives(|r| matches!(unsafe { GetDriveTypeW(Wide::new(r).p()) }, 2 | 3))
 }
 
+/// Các ổ dữ liệu: ổ cố định nằm trên đĩa thật, khác ổ cài Windows. Bỏ ổ ảo: ổ `subst` trỏ về thư mục của ổ khác
+/// (cùng một file hiện hai lần), ổ của Google Drive… (đọc file là tải về).
+pub fn data_drives() -> Vec<Drive> {
+    let system = crate::sys::system_drive();
+    fixed_drives().into_iter().filter(|d| !eq_ci(&d.root, system) && on_disk(&d.root)).collect()
+}
+
+/// Ổ này có phải một phân vùng trên đĩa thật không.
+pub fn on_disk(root: &str) -> bool {
+    use windows::Win32::System::Ioctl::VOLUME_DISK_EXTENTS;
+    const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
+    let device = Wide::new(format!(r"\\.\{}", root.trim_end_matches('\\')));
+    let mut extents = VOLUME_DISK_EXTENTS::default();
+    let mut got = 0;
+    unsafe {
+        let Ok(h) = CreateFileW(device.p(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, Default::default(), None) else { return false };
+        let h = own(h);
+        let size = size_of::<VOLUME_DISK_EXTENTS>() as u32;
+        match DeviceIoControl(*h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, None, 0, Some((&raw mut extents).cast()), size, Some(&mut got), None) {
+            Ok(()) => extents.NumberOfDiskExtents > 0,
+            Err(e) => e.code() == ERROR_MORE_DATA.to_hresult(), // ổ trải trên nhiều đĩa
+        }
+    }
+}
+
 fn drives(wanted: impl Fn(&str) -> bool) -> Vec<Drive> {
     let mask = unsafe { GetLogicalDrives() };
     (0..26u8).filter(|i| mask & (1 << i) != 0).map(|i| format!("{}:\\", (b'A' + i) as char)).filter(|r| wanted(r)).filter_map(|r| drive(&r)).collect()
@@ -120,9 +145,10 @@ impl Copier for Robocopy {
 fn robocopy(from: &str, to: &str, extra: &[&str], ct: &Cancel) -> io::Result<()> {
     use std::process::{Command, Stdio};
     let mut child = Command::new("robocopy.exe")
-        .args([from, to, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:1", "/W:1", "/MT:8", "/NFL", "/NDL", "/NP", "/NJH"])
+        .args([from, to, "/E", "/COPY:DAT", "/DCOPY:DAT", "/XJ", "/R:1", "/W:1", "/MT:4", "/NFL", "/NDL", "/NP", "/NJH"])
         .args(extra)
-        .creation_flags(CREATE_NO_WINDOW)
+        // Chép vài chục GB không được làm đứng máy.
+        .creation_flags(CREATE_NO_WINDOW | windows::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS.0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()?;

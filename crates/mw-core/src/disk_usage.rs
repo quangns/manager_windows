@@ -140,6 +140,8 @@ pub struct Scanner {
     top: Mutex<BinaryHeap<Reverse<BigFile>>>,
     top_count: usize,
     pub cancel: Cancel,
+    /// Gọi ở đầu mỗi luồng quét (để hạ ưu tiên luồng).
+    pub on_thread: Option<fn()>,
 }
 
 fn attributes(m: &Metadata) -> u32 {
@@ -177,6 +179,7 @@ impl Scanner {
     }
 
     pub fn scan(&self, root: &str) -> DiskUsage {
+        self.on_thread.inspect(|f| f());
         let started = std::time::Instant::now();
         let root_path = full_path(root);
         let mut node = DirNode { name: root_path.as_str().into(), ..Default::default() };
@@ -277,6 +280,7 @@ impl Scanner {
                         break;
                     }
                     s.spawn(|| {
+                        self.on_thread.inspect(|f| f());
                         work();
                         self.workers.fetch_sub(1, Relaxed);
                     });

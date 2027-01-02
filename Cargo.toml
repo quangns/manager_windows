@@ -24,6 +24,12 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Vẽ giao diện bằng CPU: phần này phải nhanh, không thì cuộn bảng và đổi tab bị giật.
+[profile.release.package]
+i-slint-renderer-software.opt-level = 3
+i-slint-core.opt-level = 3
+zeno.opt-level = 3
+
 # Dùng khi phát triển: build lại nhanh.
 [profile.fast]
 inherits = "release"

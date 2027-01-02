@@ -40,6 +40,51 @@ function Memory($process) {
     $p = Get-Process -Id $process.ProcessId
     '{0:N1} MB RAM riêng, {1:N1} MB working set' -f ($p.PrivateMemorySize64 / 1MB), ($p.WorkingSet64 / 1MB)
 }
+Add-Type -Namespace MW -Name Native -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+[DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+[DllImport("user32.dll")] public static extern IntPtr GetLastActivePopup(IntPtr h);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
+'@
+# Bấm "Dọn mục đã chọn" ở tab Dọn dẹp cho hộp thoại hiện ra, đo thời gian chờ và CPU trong lúc hộp thoại mở, rồi đóng lại.
+# App phải đang ở tab cleanup. Trả về @{ms; cpu} (cpu: % một nhân).
+function Measure-Dialog([int]$id, [string]$shot) {
+    $p = Get-Process -Id $id
+    $h = $p.MainWindowHandle
+    [void][MW.Native]::SetForegroundWindow($h)
+    $r = New-Object MW.Native+RECT; $c = New-Object MW.Native+RECT
+    [void][MW.Native]::GetWindowRect($h, [ref]$r); [void][MW.Native]::GetClientRect($h, [ref]$c)
+    $side = (($r.Right - $r.Left) - $c.Right) / 2
+    [void][MW.Native]::SetCursorPos($r.Right - $side - 65, $r.Bottom - $side - $c.Bottom + 49)
+    Start-Sleep -Milliseconds 500
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    [MW.Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [MW.Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    do { Start-Sleep -Milliseconds 20; $d = [MW.Native]::GetLastActivePopup($h) } until (($d -ne $h -and [MW.Native]::IsWindowVisible($d)) -or $watch.ElapsedMilliseconds -gt 60000)
+    $ms = $watch.ElapsedMilliseconds
+    Start-Sleep -Milliseconds 300
+    Screenshot $shot
+    $p.Refresh(); $before = $p.TotalProcessorTime.TotalMilliseconds
+    Start-Sleep -Seconds 5
+    $p.Refresh(); $cpu = ($p.TotalProcessorTime.TotalMilliseconds - $before) / 50
+    if ($d -ne $h) { [void][MW.Native]::PostMessage($d, 0x111, [IntPtr]7, [IntPtr]::Zero); [void][MW.Native]::PostMessage($d, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    Start-Sleep -Seconds 1
+    @{ ms = $ms; cpu = [Math]::Round($cpu) }
+}
+# Cửa sổ vừa mở phải nằm gọn trong vùng làm việc, không thò xuống dưới taskbar.
+function Check-Inside([int]$id, [string]$what) {
+    $r = New-Object MW.Native+RECT
+    [void][MW.Native]::DwmGetWindowAttribute((Get-Process -Id $id).MainWindowHandle, 9, [ref]$r, 16)
+    $w = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Report $what "cửa sổ $($r.Left),$($r.Top) - $($r.Right),$($r.Bottom); vùng làm việc $($w.Right)x$($w.Bottom)"
+    $r.Top -ge $w.Top -and $r.Bottom -le $w.Bottom
+}
 function Show-Logs([string]$dir) {
     foreach ($f in Get-ChildItem (Join-Path $dir 'logs') -Filter *.log -ErrorAction SilentlyContinue) {
         Write-Host "--- $($f.FullName)"
@@ -51,6 +96,16 @@ function Show-Logs([string]$dir) {
 }
 
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host 'Giữ nguyên độ phân giải màn hình.' }
+
+# ---------- TẠM: đo v1.2.1 để so sánh ----------
+Invoke-WebRequest 'https://github.com/quangns/manager_windows/releases/download/v1.2.1/ManagerWindows-1.2.1-win-x64-portable.zip' -OutFile "$env:TEMP\old.zip"
+Expand-Archive "$env:TEMP\old.zip" "$work\old"
+$old = Start-Process "$work\old\ManagerWindows-Portable\ManagerWindows.App.exe" -ArgumentList '--ui', '--tab', 'cleanup' -PassThru
+Start-Sleep -Seconds 6
+[void](Check-Inside $old.Id 'v1.2.1: vị trí cửa sổ')
+$dialog = Measure-Dialog $old.Id 'dialog-old'
+Report 'v1.2.1: hộp thoại xác nhận' "hiện sau $($dialog.ms) ms, CPU lúc đang mở: $($dialog.cpu)% một nhân"
+Stop-Process -Id $old.Id -Force
 
 # ---------- Bản cài đặt ----------
 Expand-Archive (Get-Item "$Dist/*-win-x64.zip").FullName "$work\installer"
@@ -74,6 +129,8 @@ $exe = Join-Path $installed 'ManagerWindows.App.exe'
 if (-not (Wait-Until { Agent-Process } 10)) { Start-Process $exe }
 Check (Wait-Until { Window-Process } 20) 'cửa sổ mở sau khi cài'
 $agent = (Agent-Process | Select-Object -First 1).ProcessId
+Start-Sleep -Seconds 1
+Check (Check-Inside (Window-Process).ProcessId 'Vị trí cửa sổ') 'cửa sổ không che taskbar'
 Start-Sleep -Seconds 5
 Report 'RAM vừa mở' "cửa sổ: $(Memory (Window-Process)); chạy ngầm: $(Memory (Agent-Process))"
 foreach ($tab in $tabs) {
@@ -82,6 +139,11 @@ foreach ($tab in $tabs) {
     Screenshot "tab-$tab"
     Check ([bool](Window-Process)) "tab $tab"
 }
+Start-Process $exe -ArgumentList '--tab', 'cleanup'
+Start-Sleep -Seconds 3
+$dialog = Measure-Dialog (Window-Process).ProcessId 'dialog'
+Report 'Hộp thoại xác nhận' "hiện sau $($dialog.ms) ms, CPU lúc đang mở: $($dialog.cpu)% một nhân"
+Check ($dialog.ms -lt 2000 -and $dialog.cpu -lt 20) 'hộp thoại hiện ngay và không ngốn CPU'
 Report 'RAM sau khi xem đủ 13 tab' "cửa sổ: $(Memory (Window-Process)); chạy ngầm: $(Memory (Agent-Process))"
 
 [void](Get-Process -Id (Window-Process).ProcessId).CloseMainWindow()

@@ -6,6 +6,7 @@ use mw_core::disk_usage::{BigFile, DiskUsage, Scanner, list_files};
 use mw_core::i18n::duration;
 use mw_core::util::*;
 use mw_win::{files, sys};
+use std::collections::BTreeMap;
 
 const TAB: usize = 4;
 /// Số file tối đa hiện khi mở một thư mục; phần còn lại gộp một dòng.
@@ -54,9 +55,42 @@ impl Item {
 struct Scan {
     usage: DiskUsage,
     items: Vec<Item>,
+    /// Mục đã tick để chuyển vào Thùng rác, chung cho cả hai bảng. Khoá là đường dẫn chữ thường.
+    picked: BTreeMap<String, Target>,
+}
+
+#[derive(Clone)]
+struct Target {
+    path: String,
+    size: i64,
+    is_dir: bool,
 }
 
 impl Scan {
+    /// Mục ở dòng này nếu chuyển vào Thùng rác được: không phải gốc, dòng gộp hay junction (có thể xoá luôn dữ liệu thật).
+    fn target(&self, tree: bool, i: usize) -> Option<Target> {
+        if !tree {
+            return self.usage.top_files.get(i).map(|f| Target { path: f.path.clone(), size: f.size, is_dir: false });
+        }
+        let x = self.items.get(i)?;
+        let fixed = match x.kind {
+            Kind::Dir { .. } => x.path.is_empty() || self.usage.root.at(&x.path).is_none_or(|n| n.is_link),
+            Kind::File(_) => false,
+            Kind::More(..) => true,
+        };
+        (!fixed).then(|| Target { path: x.full_path(&self.usage), size: x.size(&self.usage), is_dir: x.is_dir() })
+    }
+
+    fn tick(&self, tree: bool, i: usize) -> Cell {
+        self.target(tree, i).map_or_else(|| txt(""), |t| check(self.picked.contains_key(&t.path.to_lowercase())))
+    }
+
+    /// Các mục đã tick, bỏ mục nằm trong một thư mục cũng đã tick.
+    fn chosen(&self) -> Vec<Target> {
+        let inside = |key: &str| std::iter::successors(parent(key), |p| parent(p)).any(|p| self.picked.contains_key(&p));
+        self.picked.iter().filter(|(k, _)| !inside(k)).map(|(_, t)| t.clone()).collect()
+    }
+
     fn tree_line(&self, i: usize) -> Line {
         let Some(it) = self.items.get(i) else { return vec![].into() };
         let u = &self.usage;
@@ -81,7 +115,7 @@ impl Scan {
             Kind::File(f) => (node(it.depth(), "", icons::DOCUMENT, tone::MUTED, file_name(&f.path)), Default::default(), date(f.modified.timestamp())),
             Kind::More(n, _) => (node(it.depth(), "", icons::MORE_HORIZONTAL, tone::MUTED, f("Disk_MoreFiles", &[("count", &number(*n as i64))])), Default::default(), String::new()),
         };
-        vec![name, share(ratio, format!("{:.1} %", ratio * 100.0)), num(format_bytes(size)), num(counts.0).tone(tone::MUTED), num(counts.1).tone(tone::MUTED), num(modified).tone(tone::MUTED)].into()
+        vec![self.tick(true, i), name, share(ratio, format!("{:.1} %", ratio * 100.0)), num(format_bytes(size)), num(counts.0).tone(tone::MUTED), num(counts.1).tone(tone::MUTED), num(modified).tone(tone::MUTED)].into()
     }
 
     fn top_line(&self, i: usize) -> Line {
@@ -89,18 +123,18 @@ impl Scan {
         let Some(f) = v.get(i) else { return vec![].into() };
         let modified = f.modified.with_timezone(&chrono::Local).format("%d/%m/%Y").to_string();
         let name = txt(file_name(&f.path)).sub(parent(&f.path).unwrap_or_default()).tip(f.path.as_str());
-        vec![name, share(f.size as f64 / v[0].size.max(1) as f64, format_bytes(f.size)), num(modified).tone(tone::MUTED), links(&[&t("Sug_OpenFolder")])].into()
+        vec![self.tick(false, i), name, share(f.size as f64 / v[0].size.max(1) as f64, format_bytes(f.size)), num(modified).tone(tone::MUTED), links(&[&t("Sug_OpenFolder")])].into()
     }
 
-    fn open(&mut self, i: usize) {
+    /// `files`: file nằm trực tiếp trong thư mục, đọc sẵn ở luồng nền.
+    fn open(&mut self, i: usize, mut files: Vec<BigFile>) {
         let Some(Item { path, kind: Kind::Dir { open: open @ false } }) = self.items.get_mut(i) else { return };
         *open = true;
         let path = path.clone();
         let Some(n) = self.usage.root.at(&path) else { return };
         let mut v: Vec<Item> = (0..n.children.len()).map(|c| Item { path: path.iter().copied().chain([c]).collect(), kind: Kind::Dir { open: false } }).collect();
         let mut more = None;
-        if n.direct_files > 0 {
-            let mut files = list_files(&self.usage.full_path(&path));
+        if !files.is_empty() {
             let rest = files.split_off(files.len().min(FILES_PER_FOLDER));
             v.extend(files.into_iter().map(|f| Item { path: path.clone(), kind: Kind::File(f) }));
             if !rest.is_empty() {
@@ -122,33 +156,40 @@ impl Scan {
     }
 
     /// Gỡ mục vừa xoá khỏi cây và danh sách file lớn, trừ dung lượng lên tới gốc.
-    fn forget(&mut self, item: Option<usize>, path: &str, size: i64) {
-        let item = item.or_else(|| self.items.iter().position(|x| matches!(&x.kind, Kind::File(f) if same_path(&f.path, path))));
-        if let Some(i) = item.filter(|i| self.items[*i].is_dir()) {
+    fn forget(&mut self, t: &Target) {
+        // Đường dẫn ở đây đều đã chuẩn hoá: so chữ, không hỏi Windows cho từng dòng.
+        let gone = |p: &str| eq_ci(p, &t.path) || t.is_dir && starts_with_ci(p, &format!("{}\\", t.path));
+        self.picked.retain(|_, p| !gone(&p.path));
+        self.usage.top_files.retain(|f| !gone(&f.path));
+        if !t.is_dir {
+            if let Some(i) = self.items.iter().position(|x| matches!(&x.kind, Kind::File(f) if eq_ci(&f.path, &t.path))) {
+                self.items.remove(i);
+            }
+            if let Some(dir) = parent(&t.path).and_then(|p| self.find(&p)) {
+                self.usage.root.remove_file(&dir, t.size);
+            }
+            return;
+        }
+        let Some(gone) = self.find(&t.path) else { return };
+        if let Some(i) = self.items.iter().position(|x| x.is_dir() && x.path == gone) {
             self.close(i);
-            let gone = self.items.remove(i).path;
-            self.usage.root.remove(&gone);
-            // Các thư mục anh em phía sau dồn lên một chỗ.
-            let Some((last, up)) = gone.split_last() else { return };
-            for x in self.items.iter_mut().filter(|x| x.path.len() > up.len() && x.path.starts_with(up) && x.path[up.len()] > *last) {
-                x.path[up.len()] -= 1;
-            }
-            self.usage.top_files.retain(|f| !is_under(&f.path, path));
-        } else {
-            let dir = item.map(|i| self.items.remove(i).path).or_else(|| self.find(&parent(path)?));
-            if let Some(dir) = dir {
-                self.usage.root.remove_file(&dir, size);
-            }
-            self.usage.top_files.retain(|f| !same_path(&f.path, path));
+            self.items.remove(i);
+        }
+        self.usage.root.remove(&gone);
+        // Các thư mục anh em phía sau dồn lên một chỗ.
+        let Some((last, up)) = gone.split_last() else { return };
+        for x in self.items.iter_mut().filter(|x| x.path.len() > up.len() && x.path.starts_with(up) && x.path[up.len()] > *last) {
+            x.path[up.len()] -= 1;
         }
     }
 
     fn find(&self, dir: &str) -> Option<Vec<usize>> {
-        let (mut path, mut at, mut n) = (vec![], self.usage.root_path.clone(), &self.usage.root);
-        while !same_path(&at, dir) {
-            let i = n.children.iter().position(|c| is_under(dir, &join(&at, &c.name)))?;
+        let rest = dir.get(self.usage.root_path.len()..)?;
+        let mut n = &self.usage.root;
+        let mut path = vec![];
+        for name in rest.split('\\').filter(|x| !x.is_empty()) {
+            let i = n.children.iter().position(|c| eq_ci(&c.name, name))?;
             n = &n.children[i];
-            at = join(&at, &n.name);
             path.push(i);
         }
         Some(path)
@@ -174,9 +215,9 @@ impl DiskTab {
         let me = Rc::new(DiskTab {
             ctx,
             scan,
-            tree: Grid::new(vec![flex("Disk_ColName", 1.0), fixed("Disk_ColShare", 170.0), fixed("Col_Size", 90.0).right(), fixed("Disk_Files", 80.0).right(), fixed("Disk_Dirs", 80.0).right(), fixed("Disk_ColModified", 86.0).right()], (9, false)),
+            tree: Grid::new(vec![fixed("", 20.0), flex("Disk_ColName", 1.0), fixed("Disk_ColShare", 170.0), fixed("Col_Size", 90.0).right(), fixed("Disk_Files", 80.0).right(), fixed("Disk_Dirs", 80.0).right(), fixed("Disk_ColModified", 86.0).right()], (9, false)),
             tree_rows: Big::new(move |i| a.borrow().tree_line(i)),
-            top: Grid::new(vec![flex("Disk_ColName", 1.0), fixed("Col_Size", 200.0), fixed("Disk_ColModified", 86.0).right(), fixed("", 100.0)], (9, false)),
+            top: Grid::new(vec![fixed("", 20.0), flex("Disk_ColName", 1.0), fixed("Col_Size", 200.0), fixed("Disk_ColModified", 86.0).right(), fixed("", 100.0)], (9, false)),
             top_rows: Big::new(move |i| b.borrow().top_line(i)),
             roots: Default::default(),
             running: Default::default(),
@@ -194,7 +235,7 @@ impl DiskTab {
         g.on_browse(move || {
             let win = a.ctx.win();
             let g = win.global::<DiskUse>();
-            if let Some(p) = files::pick_folder(a.ctx.hwnd(), &g.get_path()) {
+            if let Some(p) = a.ctx.dialog(|h| files::pick_folder(h, &g.get_path())) {
                 g.set_path(p.into());
             }
         });
@@ -206,6 +247,18 @@ impl DiskTab {
         g.on_toggle(move |i| a.toggle(i as usize));
         let a = me.clone();
         g.on_act(move |i, k| a.act(i as usize, k));
+        let a = me.clone();
+        g.on_pick(move |i, on| a.pick(i as usize, on));
+        let a = me.clone();
+        g.on_unpick(move || {
+            a.scan.borrow_mut().picked.clear();
+            a.show_picked();
+        });
+        let a = me.clone();
+        g.on_recycle(move || {
+            let v = a.scan.borrow().chosen();
+            a.recycle(v);
+        });
         me
     }
 
@@ -230,14 +283,21 @@ impl DiskTab {
         }
         let ct = Cancel::default();
         *self.running.borrow_mut() = Some(ct.clone());
-        let scanner = Arc::new(Scanner::new(TOP_FILES, ct));
+        let mut scanner = Scanner::new(TOP_FILES, ct);
+        scanner.on_thread = Some(sys::calm_thread);
+        let scanner = Arc::new(scanner);
         let (s, me) = (scanner.clone(), self.clone());
-        self.ctx.run(TAB, move |_| s.scan(&root), move |u| {
+        self.ctx.run(TAB, move |_| {
+            let u = s.scan(&root);
+            let files = list_files(&u.root_path);
+            (u, files)
+        }, move |(u, files)| {
             me.timer.stop();
             *me.running.borrow_mut() = None;
             let status = f(if u.cancelled { "Disk_Stopped" } else { "Disk_Done" }, &[("size", &format_bytes(u.root.size)), ("time", &elapsed(u.seconds))]);
-            *me.scan.borrow_mut() = Scan { usage: u, items: vec![Item { path: vec![], kind: Kind::Dir { open: false } }] };
-            me.scan.borrow_mut().open(0);
+            let old = me.scan.replace(Scan { usage: u, items: vec![Item { path: vec![], kind: Kind::Dir { open: false } }], ..Default::default() });
+            work(move || drop(old.usage), |()| {}); // cả triệu nút, giải phóng mất thời gian
+            me.scan.borrow_mut().open(0, files);
             me.ctx.win().global::<DiskUse>().set_ready(true);
             me.refresh();
             status
@@ -254,6 +314,81 @@ impl DiskTab {
         self.tree_rows.reset(items);
         self.top_rows.reset(top);
         self.totals();
+        self.show_picked();
+    }
+
+    /// Cập nhật ô tick và dòng "Đã chọn…".
+    fn show_picked(&self) {
+        self.tree_rows.touch_all();
+        self.top_rows.touch_all();
+        let v = self.scan.borrow().chosen();
+        let text = if v.is_empty() { String::new() } else { f("Disk_Picked", &[("count", &number(v.len() as i64)), ("size", &format_bytes(v.iter().map(|t| t.size).sum()))]) };
+        self.ctx.win().global::<DiskUse>().set_picked(text.into());
+    }
+
+    fn pick(&self, i: usize, on: bool) {
+        let tree = self.ctx.win().global::<DiskUse>().get_view() == 0;
+        let Some(t) = self.scan.borrow().target(tree, i) else { return };
+        if on && files::is_protected(&t.path) {
+            return self.ctx.status(TAB, f("Disk_Protected", &[("path", &t.path)]));
+        }
+        let key = t.path.to_lowercase();
+        let mut s = self.scan.borrow_mut();
+        if on { s.picked.insert(key, t) } else { s.picked.remove(&key) };
+        drop(s);
+        self.show_picked();
+    }
+
+    fn recycle(self: &Rc<Self>, v: Vec<Target>) {
+        let Some(first) = v.first().filter(|_| !self.ctx.busy(TAB)) else { return };
+        if let Some(t) = v.iter().find(|t| files::is_protected(&t.path)) {
+            return self.ctx.status(TAB, f("Disk_Protected", &[("path", &t.path)]));
+        }
+        let size = format_bytes(v.iter().map(|t| t.size).sum());
+        let question = if v.len() == 1 {
+            f("Disk_ConfirmRecycle", &[("path", &first.path), ("size", &size)])
+        } else {
+            const SHOWN: usize = 8;
+            let mut names: Vec<&str> = v.iter().take(SHOWN).map(|t| t.path.as_str()).collect();
+            if v.len() > SHOWN {
+                names.push("…");
+            }
+            f("Disk_ConfirmMany", &[("count", &number(v.len() as i64)), ("size", &size), ("paths", &names.join("\n"))])
+        };
+        if !self.ctx.confirm(&question) {
+            return;
+        }
+        let job = move |_: &Host| {
+            let total = v.len();
+            let mut done = vec![];
+            let mut error = None;
+            for (i, t) in v.into_iter().enumerate() {
+                let s = f("Disk_Recycling", &[("index", &(i + 1)), ("count", &total), ("path", &t.path)]);
+                on_ui(move || with_ui(|u| u.ctx.status(TAB, s)));
+                match files::Shell.recycle(&t.path) {
+                    Ok(()) => done.push(t),
+                    Err(e) => {
+                        log::error("recycle", format!("{}: {e}", t.path));
+                        error = Some(e.to_string());
+                    }
+                }
+            }
+            (done, total, error)
+        };
+        let me = self.clone();
+        self.ctx.run(TAB, job, move |(done, total, error)| {
+            let size = format_bytes(done.iter().map(|t| t.size).sum());
+            let mut s = me.scan.borrow_mut();
+            done.iter().for_each(|t| s.forget(t));
+            drop(s);
+            me.refresh();
+            match error {
+                Some(e) if total == 1 => error_text(e),
+                Some(e) => f("Disk_RecycledSome", &[("count", &number(done.len() as i64)), ("total", &number(total as i64)), ("size", &size), ("error", &e)]),
+                None if total == 1 => f("Disk_Recycled", &[("path", &done[0].path), ("size", &size)]),
+                None => f("Disk_RecycledMany", &[("count", &number(total as i64)), ("size", &size)]),
+            }
+        });
     }
 
     fn totals(&self) {
@@ -276,11 +411,24 @@ impl DiskTab {
         g.set_drive_text(text.unwrap_or_default().into());
     }
 
-    fn toggle(&self, i: usize) {
+    fn toggle(self: &Rc<Self>, i: usize) {
         let mut s = self.scan.borrow_mut();
         match s.items.get(i).map(|x| &x.kind) {
             Some(Kind::Dir { open: true }) => s.close(i),
-            Some(Kind::Dir { open: false }) if s.usage.root.at(&s.items[i].path).is_some_and(|n| !n.is_link) => s.open(i),
+            Some(Kind::Dir { open: false }) if s.usage.root.at(&s.items[i].path).is_some_and(|n| !n.is_link) => {
+                // Thư mục có thể chứa hàng trăm nghìn file: đọc ở luồng nền rồi mới mở.
+                let dir = s.items[i].full_path(&s.usage);
+                let (me, d) = (self.clone(), dir.clone());
+                return work(move || list_files(&d), move |files| {
+                    let mut s = me.scan.borrow_mut();
+                    let closed = |x: &Item| matches!(x.kind, Kind::Dir { open: false }) && x.full_path(&s.usage) == dir;
+                    let Some(i) = s.items.iter().position(closed) else { return };
+                    s.open(i, files);
+                    let n = s.items.len();
+                    drop(s);
+                    me.tree_rows.reset(n);
+                });
+            }
             _ => return,
         }
         let n = s.items.len();
@@ -291,14 +439,14 @@ impl DiskTab {
     fn act(self: &Rc<Self>, i: usize, action: i32) {
         let tree = self.ctx.win().global::<DiskUse>().get_view() == 0;
         let s = self.scan.borrow();
-        let (path, size, is_dir, fixed) = if tree {
+        let target = s.target(tree, i);
+        // Dòng gộp chỉ mở được thư mục chứa nó.
+        let (path, is_dir) = if tree {
             let Some(x) = s.items.get(i) else { return };
-            let link = x.is_dir() && s.usage.root.at(&x.path).is_none_or(|n| n.is_link);
-            // Dòng gộp chỉ mở được thư mục chứa nó; junction không xoá (có thể xoá luôn dữ liệu thật).
-            (x.full_path(&s.usage), x.size(&s.usage), !matches!(x.kind, Kind::File(_)), link || matches!(x.kind, Kind::More(..)))
+            (x.full_path(&s.usage), !matches!(x.kind, Kind::File(_)))
         } else {
             let Some(f) = s.usage.top_files.get(i) else { return };
-            (f.path.clone(), f.size, false, false)
+            (f.path.clone(), false)
         };
         drop(s);
         match action {
@@ -313,22 +461,10 @@ impl DiskTab {
                 self.ctx.win().global::<DiskUse>().set_path(path.into());
                 self.start();
             }
-            2 if self.ctx.busy(TAB) => {}
-            2 if fixed || files::is_protected(&path) => self.ctx.status(TAB, f("Disk_Protected", &[("path", &path)])),
-            2 => {
-                if !self.ctx.confirm(&f("Disk_ConfirmRecycle", &[("path", &path), ("size", &format_bytes(size))])) {
-                    return;
-                }
-                let (me, p) = (self.clone(), path.clone());
-                self.ctx.run(TAB, move |_| files::Shell.recycle(&p).map_err(|e| e.to_string()), move |r| match r {
-                    Ok(()) => {
-                        me.scan.borrow_mut().forget(tree.then_some(i), &path, size);
-                        me.refresh();
-                        f("Disk_Recycled", &[("path", &path), ("size", &format_bytes(size))])
-                    }
-                    Err(e) => error_text(e),
-                });
-            }
+            2 => match target {
+                Some(t) => self.recycle(vec![t]),
+                None => self.ctx.status(TAB, f("Disk_Protected", &[("path", &path)])),
+            },
             _ => {}
         }
     }

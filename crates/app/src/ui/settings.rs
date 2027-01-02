@@ -33,7 +33,7 @@ impl SettingsTab {
         g.on_open_link(|url| _ = files::open(&url));
         let a = me.clone();
         g.on_change_data(move || {
-            let Some(p) = files::pick_folder(a.ctx.hwnd(), "") else { return };
+            let Some(p) = a.ctx.dialog(|h| files::pick_folder(h, "")) else { return };
             // Đặt trong thư mục con "ManagerWindows" để không lẫn với file khác của người dùng.
             let own = eq_ci(file_name(p.trim_end_matches('\\')), "ManagerWindows");
             a.move_data(if own { p } else { join(&p, "ManagerWindows") });
@@ -92,7 +92,7 @@ impl SettingsTab {
         let mut copy = true;
         if location::has_data(&target) {
             let text = f("Data_ExistingAsk", &[("path", &target)]);
-            match unsafe { MessageBoxW(Some(self.ctx.hwnd()), Wide::new(text).p(), Wide::new(t("App_Title")).p(), MB_YESNOCANCEL | MB_ICONQUESTION) } {
+            match self.ctx.dialog(|h| unsafe { MessageBoxW(Some(h), Wide::new(text).p(), Wide::new(t("App_Title")).p(), MB_YESNOCANCEL | MB_ICONQUESTION) }) {
                 IDYES => copy = false,
                 IDNO => {}
                 _ => return,
