@@ -97,16 +97,6 @@ function Show-Logs([string]$dir) {
 
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host 'Giữ nguyên độ phân giải màn hình.' }
 
-# ---------- TẠM: đo v1.2.1 để so sánh ----------
-Invoke-WebRequest 'https://github.com/quangns/manager_windows/releases/download/v1.2.1/ManagerWindows-1.2.1-win-x64-portable.zip' -OutFile "$env:TEMP\old.zip"
-Expand-Archive "$env:TEMP\old.zip" "$work\old"
-$old = Start-Process "$work\old\ManagerWindows-Portable\ManagerWindows.App.exe" -ArgumentList '--ui', '--tab', 'cleanup' -PassThru
-Start-Sleep -Seconds 6
-[void](Check-Inside $old.Id 'v1.2.1: vị trí cửa sổ')
-$dialog = Measure-Dialog $old.Id 'dialog-old'
-Report 'v1.2.1: hộp thoại xác nhận' "hiện sau $($dialog.ms) ms, CPU lúc đang mở: $($dialog.cpu)% một nhân"
-Stop-Process -Id $old.Id -Force
-
 # ---------- Bản cài đặt ----------
 Expand-Archive (Get-Item "$Dist/*-win-x64.zip").FullName "$work\installer"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$work\installer\ManagerWindows\lib\install.ps1"
